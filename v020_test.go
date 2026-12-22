@@ -204,7 +204,7 @@ func TestNodeConfigV020(t *testing.T) {
 			Paths:     []LinkPath{{"v6", derivedUUID(id, "v6")}, {"cf-DE", derivedUUID(id, "cf-DE")}, {"cf-US", derivedUUID(id, "cf-US")}, {"bogus", newUUID()}},
 			Countries: []string{"DE", "US"}},
 		Warp: &WarpAccount{PrivateKey: wp, PeerPublic: warpPeerPub, AddrV4: "172.16.0.2", AddrV6: "2606:4700:110:8a36::1", Reserved: []int{1, 2, 3}, Endpoint: warpEndpointV6},
-		Cfon: map[string]*CfonInst{"DE": {Port: 41000}}} // US has no port yet -> blocked
+		Cfon: map[string]*CfonInst{"DE": {Port: 41000, HTTPPort: 41001}}, PsiUpPort: 41002} // US has no port yet -> blocked
 	for _, tr := range []string{"reality", "xhttp"} {
 		c.Link.Transport, c.Link.XHTTPPath = tr, "/abc"
 		b := mustJSON(BuildNodeConfig(c))
@@ -278,46 +278,6 @@ func TestSplitStats(t *testing.T) {
 	})
 	if uu["alice"] != 15 || ud["alice"] != 7 || nu["n1"] != 7 || nd["n1"] != 9 || len(nu) != 1 {
 		t.Fatalf("%v %v %v %v", uu, ud, nu, nd)
-	}
-}
-
-// warp-plus loads <cache>/primary/wgcf-identity.json into its Identity
-// struct (warp/api.go, v1.2.6) and needs: private_key, config.peers[0]
-// public_key + endpoint.host, config.client_id (3 bytes), and parseable
-// interface addresses v4 + v6.
-func TestWarpPlusIdentity(t *testing.T) {
-	wp, _ := wgKeyPair()
-	b := warpPlusIdentity(&WarpAccount{ID: "id1", Token: "tok", PrivateKey: wp, PeerPublic: warpPeerPub, AddrV4: "172.16.0.2", AddrV6: "2606:4700:110:8a36::1", Reserved: []int{1, 2, 3}, Endpoint: warpEndpointV6})
-	var id struct {
-		PrivateKey string `json:"private_key"`
-		Token      string `json:"token"`
-		ID         string `json:"id"`
-		Account    struct {
-			License string `json:"license"`
-		} `json:"account"`
-		Config struct {
-			ClientID string `json:"client_id"`
-			Peers    []struct {
-				PublicKey string `json:"public_key"`
-				Endpoint  struct {
-					Host string `json:"host"`
-				} `json:"endpoint"`
-			} `json:"peers"`
-			Interface struct {
-				Addresses struct {
-					V4 string `json:"v4"`
-					V6 string `json:"v6"`
-				} `json:"addresses"`
-			} `json:"interface"`
-		} `json:"config"`
-	}
-	if err := json.Unmarshal(b, &id); err != nil {
-		t.Fatal(err)
-	}
-	if id.PrivateKey != wp || id.ID != "id1" || id.Token != "tok" || id.Account.License != "" || len(id.Config.Peers) != 1 ||
-		id.Config.Peers[0].PublicKey != warpPeerPub || id.Config.ClientID != "AQID" ||
-		id.Config.Interface.Addresses.V4 != "172.16.0.2" || id.Config.Interface.Addresses.V6 == "" {
-		t.Fatalf("%s", b)
 	}
 }
 

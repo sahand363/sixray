@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -17,7 +18,7 @@ import (
 	"golang.org/x/term"
 )
 
-var version = "0.2.1"
+var version = "0.2.2"
 
 func dataDir() string {
 	if d := os.Getenv("SIXRAY_DIR"); d != "" {
@@ -45,6 +46,9 @@ func main() {
 		runMenu(dir)
 	case "node":
 		nodeMain(os.Args[2:])
+	case "psiphon":
+		// one country exit on a node (run by sixray-psiphon@XX.service)
+		psiphonMain(os.Args[2:])
 	case "update":
 		if err := selfUpdate(); err != nil {
 			fmt.Println("Update failed:", err)
@@ -133,6 +137,12 @@ func serve(dir string) {
 		}()
 	}
 	go app.statsLoop()
+	// 0.2.0/0.2.1 cached warp-plus here for the nodes; not used any more
+	if old, _ := filepath.Glob(filepath.Join(dir, "cache", "warp-plus-*")); len(old) > 0 {
+		for _, p := range old {
+			os.RemoveAll(p)
+		}
+	}
 	go app.pollLoop()
 	// IPv4 + IPv6; the panel can release it for a Let's Encrypt check on
 	// its own port (since 0.2.1)

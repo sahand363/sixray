@@ -28,8 +28,8 @@ const T = {
     redeployPass: 'SSH password (empty = use the installed key)', missingNode: 'node missing', waitingJoin: 'Waiting for the node to run the join command',
     nodeIPv6: 'IPv6', xrayNode: 'Xray', v4on: 'IPv6-only test ON', needSSL: 'needs SSL', joinCmd: 'Join command',
     egress: 'Exit on the node', egWarp: 'IPv6 direct + IPv4 via WARP', egV6: 'IPv6 only (IPv4 sites blocked)', bWarp: 'WARP', bV6: 'IPv6 only',
-    countries: 'Countries (Psiphon)', countriesHint: 'Tick a country to get extra links that exit there ("🇩🇪 DE - inbound name"), for every inbound of this node that exits through WARP. Runs Psiphon inside WARP (warp-plus): slower than plain WARP, and the first connect can take a minute. QUIC (UDP 443) is blocked on these paths so apps use TCP.',
-    cfStarting: 'starting', cfOk: 'ok', cfDown: 'down', exitIp: 'Exit IP', seenAs: 'seen in', show: 'Show', hide: 'Hide', agentOld: 'agent update available',
+    countries: 'Countries (Psiphon)', countriesHint: 'Tick a country to get extra links that exit there ("🇩🇪 DE - inbound name"), for every inbound of this node that exits through WARP. Psiphon runs on the node and reaches its servers through the node WARP: slower than plain WARP, and the first connect can take a few minutes. QUIC (UDP 443) is blocked on these paths so apps use TCP.',
+    cfStarting: 'starting', cfConnecting: 'Psiphon connecting…', cfError: 'error', cfOk: 'ok', cfDown: 'down', cfLast: 'Psiphon:', exitIp: 'Exit IP', seenAs: 'seen in', show: 'Show', hide: 'Hide', agentOld: 'agent update available',
     cfSaving: 'Saving… the node sets up each country in the background (watch the Log).'
   },
   fa: {
@@ -58,8 +58,8 @@ const T = {
     redeployPass: 'رمز SSH (خالی = کلید نصب‌شده)', missingNode: 'نود پیدا نشد', waitingJoin: 'منتظر اجرای دستور روی نود',
     nodeIPv6: 'IPv6', xrayNode: 'Xray', v4on: 'تست فقط-IPv6 روشن', needSSL: 'نیاز به SSL', joinCmd: 'دستور اتصال',
     egress: 'خروجی روی نود', egWarp: 'IPv6 مستقیم + IPv4 از WARP', egV6: 'فقط IPv6 (سایت‌های IPv4 بسته)', bWarp: 'WARP', bV6: 'فقط IPv6',
-    countries: 'کشورها (سایفون)', countriesHint: 'با تیک زدن هر کشور، برای هر اینباندِ این نود که از WARP خارج می‌شود لینک‌های اضافه با خروجی همان کشور ساخته می‌شود («🇩🇪 DE - نام اینباند»). سایفون داخل WARP اجرا می‌شود (warp-plus): از WARP معمولی کندتر است و اولین اتصال ممکن است یک دقیقه طول بکشد. QUIC (UDP 443) در این مسیرها بسته است تا برنامه‌ها از TCP استفاده کنند.',
-    cfStarting: 'در حال راه‌اندازی', cfOk: 'سالم', cfDown: 'قطع', exitIp: 'IP خروجی', seenAs: 'کشور', show: 'نمایش', hide: 'بستن', agentOld: 'نسخه جدید ایجنت موجود است',
+    countries: 'کشورها (سایفون)', countriesHint: 'با تیک زدن هر کشور، برای هر اینباندِ این نود که از WARP خارج می‌شود لینک‌های اضافه با خروجی همان کشور ساخته می‌شود («🇩🇪 DE - نام اینباند»). سایفون روی نود اجرا می‌شود و از طریق WARP همان نود به سرورهایش وصل می‌شود: از WARP معمولی کندتر است و اولین اتصال ممکن است چند دقیقه طول بکشد. QUIC (UDP 443) در این مسیرها بسته است تا برنامه‌ها از TCP استفاده کنند.',
+    cfStarting: 'در حال راه‌اندازی', cfConnecting: 'سایفون در حال اتصال…', cfError: 'خطا', cfOk: 'سالم', cfDown: 'قطع', cfLast: 'سایفون:', exitIp: 'IP خروجی', seenAs: 'کشور', show: 'نمایش', hide: 'بستن', agentOld: 'نسخه جدید ایجنت موجود است',
     cfSaving: 'ذخیره شد… نود هر کشور را در پس‌زمینه راه‌اندازی می‌کند (لاگ را ببینید).'
   }
 };
@@ -190,21 +190,37 @@ function nodeCard(n) {
       <button class="btn small danger" data-a="rm">${t('remove')}</button></div>
   </div>`;
 }
+// country status from the agent: phase (0.2.2+) or the older fields
+function ccPhase(c) {
+  if (!c) return 'starting';
+  if (c.ok) return 'ok';
+  if (c.phase) return c.phase;
+  return c.active || /start/.test(c.error || '') ? 'starting' : 'down';
+}
+function ccBusy(c) { const p = ccPhase(c); return p === 'starting' || p === 'connecting'; }
+function ccPill(c) {
+  const p = ccPhase(c);
+  if (p === 'ok') return `<span class="pill ok">${t('cfOk')}</span>`;
+  if (p === 'starting') return `<span class="pill gray">${t('cfStarting')}</span>`;
+  if (p === 'connecting') return `<span class="pill gray">${t('cfConnecting')}</span>`;
+  if (p === 'error') return `<span class="pill bad">${t('cfError')}</span>`;
+  return `<span class="pill bad">${t('cfDown')}</span>`;
+}
 function countriesBox(n) {
   const on = n.countries || [], cf = (n.agent && n.agent.cfon) || {}, tests = n.countryTests || {};
   const open = openCC.has(n.id);
-  const summary = on.map(cc => { const c = cf[cc]; const cls = !c ? 'gray' : c.ok ? 'ok' : (c.active ? 'gray' : 'bad'); return `<span class="pill ${cls}">${flag(cc)} ${cc}</span>`; }).join(' ');
+  const summary = on.map(cc => { const c = cf[cc]; const cls = !c ? 'gray' : c.ok ? 'ok' : (ccBusy(c) ? 'gray' : 'bad'); return `<span class="pill ${cls}" title="${esc(c ? (c.error || c.last || '') : '')}">${flag(cc)} ${cc}</span>`; }).join(' ');
   let body = '';
   if (open) {
     const ticks = (S.status.countries || []).map(c => `<label class="switch cc" title="${esc(c.Name)}"><input type="checkbox" data-cc="${c.Code}" ${on.includes(c.Code) ? 'checked' : ''}><span>${flag(c.Code)} ${c.Code}</span></label>`).join('');
     const rows = on.map(cc => {
       const c = cf[cc], r = tests[cc];
-      const stp = !c ? `<span class="pill gray">${t('cfStarting')}</span>` : c.ok ? `<span class="pill ok">${t('cfOk')}</span>` : (c.active || /start/.test(c.error || '') ? `<span class="pill gray">${t('cfStarting')}</span>` : `<span class="pill bad">${t('cfDown')}</span>`);
+      const stp = ccPill(c);
       const res = r ? (r.error ? `<span class="err">${esc(r.error)}</span>` : `${r.proxyMs ? r.proxyMs.toFixed(0) + ' ms' : ''}${r.speedMbps ? ' · ' + r.speedMbps.toFixed(1) + ' Mbps' : ''} <span class="muted">(${ago(r.at)})</span>`) : '';
       return `<div class="ccrow"><b>${flag(cc)} ${cc}</b>${stp}
         <span class="mono">${c && c.ip ? esc(c.ip) : '—'}</span>
         <span class="muted">${c && c.loc ? t('seenAs') + ' ' + flag(c.loc) + ' ' + esc(c.loc) : ''}</span>
-        <span>${res}${c && c.error && !c.ok ? ' <span class="err small">' + esc(c.error) + '</span>' : ''}</span>
+        <span>${res}${c && c.error && !c.ok ? ' <span class="' + (ccBusy(c) ? 'muted' : 'err') + ' small">' + esc(c.error) + '</span>' : ''}${c && c.last && !c.ok && !(c.error || '').includes(c.last) ? ' <span class="muted small">' + t('cfLast') + ' ' + esc(c.last) + '</span>' : ''}</span>
         <button class="btn small" data-a="cctest" data-c="${cc}">${t('test')}</button></div>`;
     }).join('');
     body = `<p class="muted small">${t('countriesHint')}</p><div class="ccgrid">${ticks}</div>${rows ? '<div class="cclist">' + rows + '</div>' : ''}`;

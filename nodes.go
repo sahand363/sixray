@@ -437,8 +437,12 @@ func nodeLock(id string) func() {
 	return mu.Unlock
 }
 
+// minPsiphonAgent is the first agent that runs Psiphon itself for the
+// countries (0.2.0/0.2.1 used warp-plus, which failed on IPv6-only nodes).
+const minPsiphonAgent = "0.2.2"
+
 // pushNode sends the node its link config. When the config needs a newer
-// agent (or warp-plus for countries), those are sent first.
+// agent, the agent is updated first.
 func (a *App) pushNode(id string) error {
 	defer nodeLock(id)()
 	st, _ := a.store.Get()
@@ -451,16 +455,14 @@ func (a *App) pushNode(id string) error {
 		if err := agentCall(n, "GET", "/v1/status", nil, nil, &s, 20*time.Second); err != nil {
 			return err
 		}
-		if versionLess(s.Version, minPathAgent) {
-			a.nodeLog(id, "Agent v%s is older than %s: sending agent v%s first ...", s.Version, minPathAgent, version)
+		need := minPathAgent
+		if len(n.Countries) > 0 {
+			need = minPsiphonAgent
+		}
+		if versionLess(s.Version, need) {
+			a.nodeLog(id, "Agent v%s is older than %s: sending agent v%s first ...", s.Version, need, version)
 			if err := a.updateNodeAgentWait(id); err != nil {
 				return fmt.Errorf("agent update: %v", err)
-			}
-		}
-		if len(n.Countries) > 0 {
-			if err := a.ensureWarpPlus(id); err != nil {
-				a.nodeLog(id, "warp-plus: %v", err)
-				return fmt.Errorf("warp-plus: %v", err)
 			}
 		}
 	}
@@ -479,45 +481,6 @@ func (a *App) pushNodeConfig(id string) error {
 		return err
 	}
 	a.setNode(id, func(n *Node) { n.Agent, n.LastSeen = &s, time.Now().Unix() })
-	return nil
-}
-
-// ensureWarpPlus sends warp-plus (downloaded and checked here in Iran) to
-// the node unless it already has the same file.
-func (a *App) ensureWarpPlus(id string) error {
-	st, _ := a.store.Get()
-	n := st.Node(id)
-	if n == nil {
-		return errors.New("no such node")
-	}
-	var s AgentStatus
-	if err := agentCall(n, "GET", "/v1/status", nil, nil, &s, 20*time.Second); err != nil {
-		return err
-	}
-	arch := orDefault(s.Arch, n.Arch)
-	p, err := a.warpPlusArtifact(arch)
-	if err != nil {
-		return err
-	}
-	sum, err := fileSHA(p)
-	if err != nil {
-		return err
-	}
-	if s.WarpPlus == sum {
-		return nil
-	}
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return err
-	}
-	a.nodeLog(id, "Sending warp-plus %s (%s, %s) to the node ...", warpPlusVersion, arch, fmtBytes(int64(len(b))))
-	var ns AgentStatus
-	if err := agentCall(n, "POST", "/v1/warpplus", bytes.NewReader(b),
-		map[string]string{"X-Sha256": sum, "Content-Type": "application/octet-stream"}, &ns, 10*time.Minute); err != nil {
-		return err
-	}
-	a.setNode(id, func(n *Node) { n.Agent, n.LastSeen = &ns, time.Now().Unix() })
-	a.nodeLog(id, "warp-plus installed on the node.")
 	return nil
 }
 
@@ -579,6 +542,34 @@ func (a *App) pollNode(id string) {
 			n.LastError = ""
 		}
 	})
+	if err == nil {
+		a.autoUpdateForPsiphon(id, n, s.Version)
+	}
+}
+
+var autoUpd sync.Map // node id -> time of the last automatic agent update
+
+// autoUpdateForPsiphon: a node with countries whose agent still runs
+// warp-plus (0.2.0/0.2.1) is updated once by itself (at most every 30
+// minutes), so the countries move to Psiphon without a click.
+func (a *App) autoUpdateForPsiphon(id string, n *Node, agentVer string) {
+	if len(n.Countries) == 0 || n.State != "ready" || !versionLess(agentVer, minPsiphonAgent) || versionLess(version, minPsiphonAgent) {
+		return
+	}
+	if t, ok := autoUpd.Load(id); ok && time.Since(t.(time.Time)) < 30*time.Minute {
+		return
+	}
+	autoUpd.Store(id, time.Now())
+	go func() {
+		a.nodeLog(id, "Agent v%s runs the countries with warp-plus; updating it to v%s (Psiphon through WARP) ...", agentVer, version)
+		if err := a.updateAndRepush(id); err != nil {
+			a.nodeLog(id, "ERROR automatic agent update: %v (use Update agent)", err)
+			return
+		}
+		if err := a.applyIran(); err != nil {
+			a.nodeLog(id, "ERROR updating Xray here: %v", err)
+		}
+	}()
 }
 
 func (a *App) pollLoop() {

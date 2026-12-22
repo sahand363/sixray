@@ -1,36 +1,26 @@
 package main
 
-// Multi-country exits through Psiphon (bepass-org/warp-plus, "cfon" mode).
+// Multi-country exits through Psiphon.
 //
-// On the node every ticked country runs its own warp-plus instance
-// (sixray-cfon@XX.service) with its own data dir and a local SOCKS5 port.
-// warp-plus first opens a WireGuard tunnel to Cloudflare WARP (we give it the
-// IPv6 endpoint, so it works on an IPv6-only node) and then runs Psiphon
-// inside that tunnel, exiting in the chosen country.
-//
-// warp-plus v1.2.6 registers its WARP identity through a hard-coded IPv4
-// range (141.101.113.0/24), which cannot work on an IPv6-only node. So the
-// agent registers the account itself over IPv6 (same code as the node's
-// WARP) and writes it as warp-plus's cached identity; warp-plus then loads
-// it and never calls the API.
-//
-// The Iran server downloads the warp-plus release for the node's arch from
-// GitHub (SHA-256 from the release's .dgst file), caches it and pushes it to
-// the node through the agent API, like the Xray binary.
+// Since 0.2.2 every ticked country runs its own Psiphon client
+// (psiphon-tunnel-core, built into the sixray binary: `sixray psiphon run`)
+// as sixray-psiphon@XX.service, with its own data dir and local SOCKS/HTTP
+// ports. Psiphon reaches its (IPv4) servers through a local SOCKS inbound of
+// the node's Xray that goes straight into the node's WARP outbound, so it
+// works on an IPv6-only node. 0.2.0/0.2.1 used warp-plus (--cfon), whose own
+// WARP tunnel failed on real IPv6-only nodes; its units, binary and data are
+// removed when the new agent starts (cfonMigrate).
 
 import (
-	"archive/zip"
-	"bytes"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -38,20 +28,16 @@ import (
 )
 
 const (
-	warpPlusRepo     = "bepass-org/warp-plus"
-	warpPlusVersion  = "v1.2.6" // latest release, checked 2026-12-22
-	nodeWarpPlusPath = "/usr/local/lib/sixray/warp-plus"
-	cfonUnitPrefix   = "sixray-cfon@"
-	cfonUnitFile     = "sixray-cfon@.service"
+	cfonUnitPrefix = "sixray-psiphon@"
+	cfonUnitFile   = "sixray-psiphon@.service"
+	// 0.2.0/0.2.1 (warp-plus), removed by cfonMigrate
+	oldCfonUnitPrefix = "sixray-cfon@"
+	oldCfonUnitFile   = "sixray-cfon@.service"
+	oldWarpPlusPath   = "/usr/local/lib/sixray/warp-plus"
 )
 
-// SHA-256 of the v1.2.6 release zips (from their .dgst files, 2026-12-22).
-var warpPlusZipSHA = map[string]string{
-	"amd64": "380d2c8655b33db818adf407c706d52d14c2ab1764e702e91f356a7d7d9c3c98",
-	"arm64": "c0b430c117eaa33513fa012aca983303ee88a4bda0f935dc62ff016109e492f3",
-}
-
-// Countries warp-plus/Psiphon supports (warp-plus psiphon.Countries, v1.2.6).
+// Countries offered (the Psiphon list warp-plus v1.2.6 used, unchanged so
+// existing ticks and links stay valid).
 var cfonCountries = []struct{ Code, Name string }{
 	{"AT", "Austria"}, {"AU", "Australia"}, {"BE", "Belgium"}, {"BG", "Bulgaria"}, {"CA", "Canada"},
 	{"CH", "Switzerland"}, {"CZ", "Czechia"}, {"DE", "Germany"}, {"DK", "Denmark"}, {"EE", "Estonia"},
@@ -126,92 +112,11 @@ const (
 
 func countryEmail(clientName, cc string) string { return clientName + "~" + cc }
 
-// ---------- Iran: warp-plus artifact ----------
-
-var dgstRe = regexp.MustCompile(`SHA2-256=\s*([0-9a-fA-F]{64})`)
-
-// warpPlusArtifact downloads warp-plus for arch once (SHA-256 checked) and
-// caches it. SIXRAY_WARPPLUS_URL may point to a mirror of the zip (URL or
-// local path); then the .dgst next to it is used when it exists.
-func (a *App) warpPlusArtifact(arch string) (string, error) {
-	zipName := map[string]string{"amd64": "warp-plus_linux-amd64.zip", "arm64": "warp-plus_linux-arm64.zip"}[arch]
-	if zipName == "" {
-		return "", fmt.Errorf("unsupported architecture %q", arch)
-	}
-	cdir := filepath.Join(a.dir, "cache", fmt.Sprintf("warp-plus-%s-linux-%s.d", warpPlusVersion, arch))
-	dst := filepath.Join(cdir, "warp-plus")
-	if elfArch(dst) == arch {
-		return dst, nil
-	}
-	base := fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", warpPlusRepo, warpPlusVersion, zipName)
-	zu := base
-	if m := os.Getenv("SIXRAY_WARPPLUS_URL"); m != "" {
-		zu = strings.ReplaceAll(m, "{arch}", arch)
-	}
-	var z []byte
-	var err error
-	if strings.HasPrefix(zu, "http://") || strings.HasPrefix(zu, "https://") {
-		z, err = fetchURL(zu, 100<<20, nil)
-	} else {
-		z, err = os.ReadFile(zu)
-	}
-	if err != nil {
-		return "", fmt.Errorf("warp-plus for %s: %v", arch, err)
-	}
-	// SHA-256 of the zip: pinned for this version (so a mirror is checked
-	// too), and the release's .dgst must agree when it can be read
-	want := warpPlusZipSHA[arch]
-	if d, derr := fetchURL(zu+".dgst", 1<<14, nil); derr == nil {
-		if m := dgstRe.FindSubmatch(d); m != nil {
-			got := strings.ToLower(string(m[1]))
-			if want != "" && got != want {
-				return "", errors.New("warp-plus: the release .dgst does not match the pinned checksum")
-			}
-			want = got
-		}
-	}
-	if want == "" {
-		return "", errors.New("warp-plus: no checksum to verify the download")
-	}
-	if s := sha256.Sum256(z); hex.EncodeToString(s[:]) != want {
-		return "", errors.New("warp-plus: checksum mismatch")
-	}
-	zr, err := zip.NewReader(bytes.NewReader(z), int64(len(z)))
-	if err != nil {
-		return "", fmt.Errorf("warp-plus zip: %v", err)
-	}
-	for _, f := range zr.File {
-		if filepath.Base(f.Name) != "warp-plus" {
-			continue
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return "", err
-		}
-		b, err := io.ReadAll(io.LimitReader(rc, 100<<20))
-		rc.Close()
-		if err != nil {
-			return "", err
-		}
-		if err := os.MkdirAll(cdir, 0o700); err != nil {
-			return "", err
-		}
-		if err := writeAtomic(dst, b, 0o755); err != nil {
-			return "", err
-		}
-		if elfArch(dst) != arch {
-			os.Remove(dst)
-			return "", fmt.Errorf("warp-plus: the zip does not hold a linux/%s binary", arch)
-		}
-		return dst, nil
-	}
-	return "", errors.New("warp-plus: binary not found in the zip")
-}
-
-// ---------- node: one warp-plus per country ----------
+// ---------- node: one Psiphon client per country ----------
 
 type CfonInst struct {
-	Port int `json:"port"`
+	Port     int `json:"port"`               // local SOCKS port of this country's Psiphon
+	HTTPPort int `json:"httpPort,omitempty"` // local HTTP proxy port (since 0.2.2)
 }
 
 // CfonStatus is what the agent reports for one country.
@@ -223,71 +128,57 @@ type CfonStatus struct {
 	Loc     string `json:"loc,omitempty"` // country Cloudflare sees
 	Error   string `json:"error,omitempty"`
 	Checked int64  `json:"checked,omitempty"`
+	// since 0.2.2 (Psiphon run by SixRay itself)
+	Phase string `json:"phase,omitempty"` // starting | connecting | ok | down | error
+	Last  string `json:"last,omitempty"`  // last line Psiphon reported
+	Since int64  `json:"since,omitempty"` // when this Psiphon process started
 }
 
-// warpPlusBin is where the node keeps warp-plus (inside the node dir in tests).
-func warpPlusBin() string {
-	if os.Getenv("SIXRAY_NODE_DIR") != "" {
-		return nodePath("warp-plus")
+func cfonDir(cc string) string { return nodePath(filepath.Join(psiDirName, cc)) }
+
+const psiDirName = "psiphon"
+
+// sixrayBin: the binary the Psiphon units run (the agent's own binary).
+func sixrayBin() string {
+	if p := selfBin(); p != "" && os.Getenv("SIXRAY_NODE_DIR") == "" {
+		return p
 	}
-	return nodeWarpPlusPath
+	return "/usr/local/bin/sixray"
 }
 
-func cfonDir(cc string) string { return nodePath(filepath.Join("cfon", cc)) }
-
-func cfonUnitText(bin string) string {
+func psiUnitText(bin string) string {
+	d := nodePath(psiDirName)
 	return `[Unit]
-Description=SixRay Psiphon exit %i (warp-plus)
-After=network-online.target sixray-node.service
+Description=SixRay Psiphon exit %i (through WARP)
+After=network-online.target ` + nodeXrayUnit + `.service ` + nodeUnit + `.service
 Wants=network-online.target
 
 [Service]
-EnvironmentFile=` + nodePath("cfon") + `/%i.env
-ExecStart=` + bin + ` --cfon --country %i --bind 127.0.0.1:${CFON_PORT} --endpoint ${CFON_ENDPOINT} --cache-dir ` + nodePath("cfon") + `/%i
+EnvironmentFile=` + d + `/%i.env
+ExecStart=` + bin + ` psiphon run --country %i --dir ` + d + `/%i --socks ${PSI_SOCKS} --http ${PSI_HTTP} --upstream ${PSI_UPSTREAM}
 Restart=always
-RestartSec=15
+RestartSec=10
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=` + nodePath("cfon") + `/%i
+ReadWritePaths=` + d + `/%i
 
 [Install]
 WantedBy=multi-user.target
 `
 }
 
-// warpPlusIdentity is the cached identity file warp-plus loads
-// (<cache-dir>/primary/wgcf-identity.json).
-func warpPlusIdentity(acc *WarpAccount) []byte {
-	r := acc.Reserved
-	cid := ""
-	if len(r) == 3 {
-		cid = base64.StdEncoding.EncodeToString([]byte{byte(r[0]), byte(r[1]), byte(r[2])})
-	} else {
-		cid = base64.StdEncoding.EncodeToString([]byte{0, 0, 0})
-	}
-	v6 := acc.AddrV6
-	if v6 == "" {
-		v6 = "2606:4700:110:8000::1" // warp-plus needs some IPv6 interface address
-	}
-	id := M{
-		"private_key": acc.PrivateKey, "key": "", "id": acc.ID, "token": acc.Token,
-		"account": M{"account_type": "free", "license": ""},
-		"type":    "Android", "model": "PC", "locale": "en_US", "warp_enabled": true, "enabled": true,
-		"config": M{
-			"client_id": cid,
-			// the endpoint actually used is given with --endpoint (IPv6)
-			"peers":     []M{{"public_key": acc.PeerPublic, "endpoint": M{"host": warpEndpointV6}}},
-			"interface": M{"addresses": M{"v4": acc.AddrV4, "v6": v6}},
-		},
-	}
-	return mustJSON(id)
+// psiEnv is the per-country env file. The agent version is in it, so an
+// agent update restarts every Psiphon on the new binary.
+func psiEnv(in *CfonInst, upPort int) string {
+	return fmt.Sprintf("PSI_SOCKS=%d\nPSI_HTTP=%d\nPSI_UPSTREAM=socks5://127.0.0.1:%d\nPSI_AGENT=%s\n", in.Port, in.HTTPPort, upPort, version)
 }
 
-// cfonAllocate gives every wanted country a free local port (TCP and UDP
-// checked) and forgets the countries no longer wanted. It returns the
-// countries that were removed.
+// cfonAllocate gives every wanted country free local ports (SOCKS and HTTP,
+// TCP and UDP checked), the node one upstream SOCKS port for all Psiphons,
+// and forgets the countries no longer wanted. It returns the countries that
+// were removed.
 func cfonAllocate(c *NodeConf, want []string) (removed []string) {
 	if c.Cfon == nil {
 		c.Cfon = map[string]*CfonInst{}
@@ -302,20 +193,33 @@ func cfonAllocate(c *NodeConf, want []string) (removed []string) {
 			delete(c.Cfon, cc)
 		}
 	}
-	avoid := map[int]bool{c.APIPort: true, c.LinkPort: true, c.ProbePort: true}
+	avoid := map[int]bool{c.APIPort: true, c.LinkPort: true, c.ProbePort: true, c.PsiUpPort: true}
 	for _, in := range c.Cfon {
-		avoid[in.Port] = true
+		avoid[in.Port], avoid[in.HTTPPort] = true, true
+	}
+	pick := func() int {
+		p := freePort(40000, 50000, avoid)
+		if p > 0 {
+			avoid[p] = true
+		}
+		return p
+	}
+	if len(want) > 0 && c.PsiUpPort == 0 {
+		c.PsiUpPort = pick()
 	}
 	for _, cc := range want {
-		if in := c.Cfon[cc]; in != nil && in.Port > 0 {
-			continue
+		in := c.Cfon[cc]
+		if in == nil || in.Port == 0 {
+			p := pick()
+			if p == 0 {
+				continue
+			}
+			in = &CfonInst{Port: p}
+			c.Cfon[cc] = in
 		}
-		p := freePort(40000, 50000, avoid)
-		if p == 0 {
-			continue
+		if in.HTTPPort == 0 {
+			in.HTTPPort = pick()
 		}
-		avoid[p] = true
-		c.Cfon[cc] = &CfonInst{Port: p}
 	}
 	sort.Strings(removed)
 	return removed
@@ -334,33 +238,58 @@ func cfonStop(cc string) {
 	if os.Getenv("SIXRAY_NODE_DIR") == "" {
 		svc("disable", "--now", cfonUnitPrefix+cc+".service")
 	}
-	os.Remove(nodePath(filepath.Join("cfon", cc+".env")))
+	os.Remove(nodePath(filepath.Join(psiDirName, cc+".env")))
 	os.RemoveAll(cfonDir(cc))
 }
 
-// cfonStart makes sure the warp-plus instance for cc runs with the given
-// port: identity registered over IPv6, env file written, unit enabled.
-func cfonStart(cc string, port int) error {
-	if _, err := os.Stat(warpPlusBin()); err != nil {
-		return errors.New("warp-plus is not on the node yet (the Iran panel sends it)")
+// cfonMigrate removes what 0.2.0/0.2.1 set up for countries (warp-plus
+// units, binary, identities). Safe to run every start.
+func cfonMigrate() {
+	old := nodePath("cfon")
+	_, e1 := os.Stat(old)
+	_, e2 := os.Stat(oldWarpPlusPath)
+	_, e3 := os.Stat("/etc/systemd/system/" + oldCfonUnitFile)
+	if e1 != nil && e2 != nil && e3 != nil {
+		return
+	}
+	if os.Getenv("SIXRAY_NODE_DIR") == "" {
+		units := map[string]bool{}
+		out, _ := run(10*time.Second, "systemctl", "list-units", "--all", "--plain", "--no-legend", oldCfonUnitPrefix+"*")
+		for _, l := range strings.Split(out, "\n") {
+			if f := strings.Fields(l); len(f) > 0 && strings.HasPrefix(f[0], oldCfonUnitPrefix) {
+				units[f[0]] = true
+			}
+		}
+		if ents, err := os.ReadDir("/etc/systemd/system/multi-user.target.wants"); err == nil {
+			for _, e := range ents {
+				if strings.HasPrefix(e.Name(), oldCfonUnitPrefix) {
+					units[e.Name()] = true
+				}
+			}
+		}
+		for u := range units {
+			svc("disable", "--now", u)
+		}
+		os.Remove("/etc/systemd/system/" + oldCfonUnitFile)
+		svc("daemon-reload")
+		os.Remove(oldWarpPlusPath)
+		log.Printf("removed the old warp-plus country exits (%d units); countries now run on Psiphon directly", len(units))
+	}
+	os.RemoveAll(old)
+}
+
+// cfonStart makes sure the Psiphon instance for cc runs with its ports:
+// env file written, unit enabled, restarted when anything changed.
+func cfonStart(cc string, in *CfonInst, upPort int) error {
+	if upPort == 0 {
+		return errors.New("no upstream port for Psiphon yet")
 	}
 	dir := cfonDir(cc)
-	idFile := filepath.Join(dir, "primary", "wgcf-identity.json")
-	if _, err := os.Stat(idFile); err != nil {
-		acc, err := RegisterWarp()
-		if err != nil {
-			return fmt.Errorf("WARP registration over IPv6: %v", err)
-		}
-		if err := os.MkdirAll(filepath.Dir(idFile), 0o700); err != nil {
-			return err
-		}
-		if err := writeAtomic(idFile, warpPlusIdentity(acc), 0o600); err != nil {
-			return err
-		}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
 	}
-	// always the IPv6 WARP endpoint: the node may have no IPv4 at all
-	env := fmt.Sprintf("CFON_PORT=%d\nCFON_ENDPOINT=%s\n", port, warpEndpointV6)
-	envFile := nodePath(filepath.Join("cfon", cc+".env"))
+	env := psiEnv(in, upPort)
+	envFile := nodePath(filepath.Join(psiDirName, cc+".env"))
 	old, _ := os.ReadFile(envFile)
 	if err := writeAtomic(envFile, []byte(env), 0o600); err != nil {
 		return err
@@ -369,23 +298,25 @@ func cfonStart(cc string, port int) error {
 		return nil // tests
 	}
 	unitPath := "/etc/systemd/system/" + cfonUnitFile
-	if b, _ := os.ReadFile(unitPath); string(b) != cfonUnitText(warpPlusBin()) {
-		_ = writeAtomic(unitPath, []byte(cfonUnitText(warpPlusBin())), 0o644)
+	if b, _ := os.ReadFile(unitPath); string(b) != psiUnitText(sixrayBin()) {
+		_ = writeAtomic(unitPath, []byte(psiUnitText(sixrayBin())), 0o644)
 		svc("daemon-reload")
 	}
 	unit := cfonUnitPrefix + cc + ".service"
 	svc("enable", unit)
 	if string(old) != env || svc("is-active", unit) != "active" {
+		// a fresh status file, so the panel does not show the old run's state
+		os.Remove(psiStatusPath(dir))
 		svc("restart", unit)
 	}
 	return nil
 }
 
-// cfonReconcile starts/stops warp-plus instances to match c.Cfon. Slow
-// (WARP registration), so callers run it in the background.
+// cfonReconcile starts/stops Psiphon instances to match c.Cfon.
 func (a *nodeAgent) cfonReconcile(removed []string) {
 	cfonMu.Lock()
 	defer cfonMu.Unlock()
+	cfonMigrate()
 	for _, cc := range removed {
 		cfonStop(cc)
 		a.mu.Lock()
@@ -393,31 +324,92 @@ func (a *nodeAgent) cfonReconcile(removed []string) {
 		a.mu.Unlock()
 	}
 	a.mu.Lock()
-	inst := map[string]int{}
+	inst := map[string]CfonInst{}
 	for cc, in := range a.conf.Cfon {
-		inst[cc] = in.Port
+		inst[cc] = *in
 	}
+	up := a.conf.PsiUpPort
 	a.mu.Unlock()
-	for cc, port := range inst {
-		err := cfonStart(cc, port)
+	for cc, in := range inst {
+		in := in
+		err := cfonStart(cc, &in, up)
 		a.mu.Lock()
 		s := a.cfon[cc]
-		s.Port = port
+		s.Port = in.Port
 		if err != nil {
-			s.OK, s.Error = false, err.Error()
+			s.OK, s.Phase, s.Error = false, "error", err.Error()
 		} else if !s.OK {
-			s.Error = "starting… (Psiphon needs up to a minute)"
+			s.Phase, s.Error = "starting", "Psiphon starting… (the first connect can take a few minutes)"
 		}
 		a.cfon[cc] = s
 		a.mu.Unlock()
 	}
+	if len(inst) == 0 {
+		return
+	}
 	// give Psiphon time to connect, then probe
 	go func() {
-		for _, d := range []time.Duration{20 * time.Second, 40 * time.Second, 60 * time.Second} {
+		for _, d := range []time.Duration{20 * time.Second, 40 * time.Second, 60 * time.Second, 120 * time.Second} {
 			time.Sleep(d)
 			a.cfonProbeAll()
 		}
 	}()
+}
+
+// cfonExplain turns a failed probe plus what Psiphon itself reports into
+// one clear line for the panel (instead of a raw "connection refused").
+func cfonExplain(cc string, active bool, ps *PsiStatus, probeErr error, warpOK bool, journalTail string) (phase, msg string) {
+	if !active {
+		m := "Psiphon is not running"
+		if ps != nil && ps.Message != "" {
+			m += ": " + ps.Message
+		} else if j := strings.TrimSpace(journalTail); j != "" {
+			m += ": " + j
+		}
+		return "down", m
+	}
+	if ps == nil {
+		return "starting", "Psiphon starting…"
+	}
+	warpNote := ""
+	if !warpOK {
+		warpNote = " (WARP on this node is down, and Psiphon reaches its servers through WARP)"
+	}
+	switch ps.State {
+	case "starting", "connecting":
+		m := "Psiphon connecting…"
+		if ps.Since > 0 {
+			m += fmt.Sprintf(" %s", (time.Duration(time.Now().Unix()-ps.Since) * time.Second).Round(time.Second))
+		}
+		if len(ps.Regions) > 0 && !slicesContains(ps.Regions, cc) {
+			m += " · no Psiphon server in " + cc + " right now (available: " + strings.Join(ps.Regions, " ") + ")"
+		}
+		if warpNote == "" && strings.Contains(ps.Message, "proxyconnect") {
+			warpNote = " (Psiphon cannot use the node's Xray SOCKS way into WARP; check sixray-xray)"
+		}
+		return "connecting", m + warpNote
+	case "error":
+		return "error", "Psiphon: " + ps.Message + warpNote
+	case "connected":
+		e := "test request failed"
+		if probeErr != nil {
+			e = probeErr.Error()
+			if strings.Contains(e, "connection refused") {
+				e = "its local port does not answer"
+			}
+		}
+		return "error", "Psiphon is connected but the test through it failed: " + e + warpNote
+	}
+	return "down", "Psiphon: " + orDefault(ps.Message, ps.State) + warpNote
+}
+
+func slicesContains(l []string, x string) bool {
+	for _, v := range l {
+		if v == x {
+			return true
+		}
+	}
+	return false
 }
 
 // cfonProbe checks one country through its local SOCKS port.
@@ -425,24 +417,37 @@ func (a *nodeAgent) cfonProbe(cc string) CfonStatus {
 	a.mu.Lock()
 	in := a.conf.Cfon[cc]
 	s := a.cfon[cc]
+	warpOK := a.warpOK || a.warpAt == 0
 	a.mu.Unlock()
 	if in == nil {
 		return s
 	}
 	s.Port = in.Port
+	unit := cfonUnitPrefix + cc + ".service"
+	s.Active = true
 	if os.Getenv("SIXRAY_NODE_DIR") == "" {
-		s.Active = svc("is-active", cfonUnitPrefix+cc+".service") == "active"
+		s.Active = svc("is-active", unit) == "active"
+	}
+	ps, _ := readPsiStatus(cfonDir(cc))
+	s.Last, s.Since = "", 0
+	if ps != nil {
+		s.Last, s.Since = ps.Message, ps.Since
 	}
 	s.Checked = time.Now().Unix()
-	ip, loc, err := cfTraceLoc(probeClient(in.Port), "https://www.cloudflare.com/cdn-cgi/trace")
+	var ip, loc string
+	err := errors.New("not tried")
+	if s.Active {
+		ip, loc, err = cfTraceLoc(probeClient(in.Port), "https://www.cloudflare.com/cdn-cgi/trace")
+	}
 	if err != nil {
 		s.OK, s.IP, s.Loc = false, "", ""
-		s.Error = err.Error()
-		if !s.Active {
-			s.Error = "warp-plus is not running: " + lastLines(journal(cfonUnitPrefix+cc+".service"), 2)
+		jt := ""
+		if !s.Active && os.Getenv("SIXRAY_NODE_DIR") == "" {
+			jt = lastLines(journal(unit), 2)
 		}
+		s.Phase, s.Error = cfonExplain(cc, s.Active, ps, err, warpOK, jt)
 	} else {
-		s.OK, s.IP, s.Loc, s.Error = true, ip, loc, ""
+		s.OK, s.IP, s.Loc, s.Error, s.Phase = true, ip, loc, "", "ok"
 		if loc != "" && loc != cc {
 			s.Error = "exit is in " + loc + ", not " + cc
 		}
@@ -485,7 +490,7 @@ func cfTraceLoc(c *http.Client, u string) (ip, loc string, err error) {
 }
 
 // cfonTest: ping (time to a Cloudflare trace) and download speed through
-// one country, measured on the node.
+// one country's Psiphon, measured on the node.
 func (a *nodeAgent) cfonTest(cc string) TestResult {
 	r := TestResult{At: time.Now().Unix(), Country: cc}
 	a.mu.Lock()
@@ -513,7 +518,14 @@ func (a *nodeAgent) cfonTest(cc string) TestResult {
 		r.IPv4Out, r.Loc = ip, loc
 	}
 	if best == 0 {
+		s := a.cfonProbe(cc)
 		r.Error = "no answer through " + cc
+		if s.Error != "" {
+			r.Error += ": " + s.Error
+		}
+		if s.Last != "" {
+			fmt.Fprintf(&lg, "Psiphon says: %s\n", s.Last)
+		}
 		r.Log = lg.String()
 		return r
 	}
@@ -547,9 +559,9 @@ func copyCfon(m map[string]*CfonInst) map[string]*CfonInst {
 	return out
 }
 
-// cfonWatchdog runs after each probe round: an instance that is down or
-// failed to register is set up again, one that runs but has not answered
-// three rounds in a row is restarted.
+// cfonWatchdog runs after each probe round: an instance that is not
+// running is set up again, one that runs but has not answered three rounds
+// in a row (and is not simply still connecting) is restarted.
 func (a *nodeAgent) cfonWatchdog() {
 	a.mu.Lock()
 	if a.cfFail == nil {
@@ -565,7 +577,9 @@ func (a *nodeAgent) cfonWatchdog() {
 		a.cfFail[cc]++
 		if !s.Active {
 			fix = true
-		} else if a.cfFail[cc] >= 3 {
+		} else if a.cfFail[cc] >= 3 && (s.Phase != "connecting" || time.Now().Unix()-s.Since > 20*60) {
+			// Psiphon retries by itself while connecting; restart it only
+			// when it is stuck in an error, or connecting for 20+ minutes
 			a.cfFail[cc] = 0
 			restart = append(restart, cc)
 		}

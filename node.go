@@ -77,7 +77,10 @@ type NodeConf struct {
 	Warp      *WarpAccount         `json:"warp,omitempty"`
 	IPv4Block bool                 `json:"ipv4Block"`
 	XrayBin   string               `json:"xrayBin"`
-	Cfon      map[string]*CfonInst `json:"cfon,omitempty"` // Psiphon exits: country -> local SOCKS port
+	Cfon      map[string]*CfonInst `json:"cfon,omitempty"` // Psiphon exits: country -> local ports
+	// since 0.2.2: local SOCKS inbound of this node's Xray that sends
+	// everything into WARP; every Psiphon uses it as its upstream proxy
+	PsiUpPort int `json:"psiUpPort,omitempty"`
 }
 
 func nodePath(f string) string {
@@ -143,6 +146,13 @@ func BuildNodeConfig(c *NodeConf) M {
 			"settings": M{"clients": users, "decryption": "none"}, "streamSettings": ss,
 			"sniffing": M{"enabled": true, "destOverride": []string{"http", "tls", "quic"}, "routeOnly": true}})
 	}
+	psiUp := c.PsiUpPort > 0 && len(c.Cfon) > 0
+	if psiUp {
+		// Psiphon's way out: its servers are IPv4, so all of it goes into
+		// WARP (never direct), which works on an IPv6-only node
+		inbounds = append(inbounds, M{"tag": "psiphon-up", "listen": "127.0.0.1", "port": c.PsiUpPort, "protocol": "socks",
+			"settings": M{"auth": "noauth", "udp": false}})
+	}
 	if c.ProbePort > 0 {
 		inbounds = append(inbounds, M{"tag": "probe", "listen": "127.0.0.1", "port": c.ProbePort, "protocol": "socks",
 			"settings": M{"auth": "noauth", "udp": false}})
@@ -158,7 +168,10 @@ func BuildNodeConfig(c *NodeConf) M {
 		rest = "warp"
 	}
 	rules := []M{}
-	// Psiphon countries: everything TCP of that path goes to its warp-plus
+	if psiUp {
+		rules = append(rules, M{"type": "field", "inboundTag": []string{"psiphon-up"}, "outboundTag": rest})
+	}
+	// Psiphon countries: everything TCP of that path goes to its Psiphon
 	// SOCKS port (names stay names, Psiphon resolves them in the country).
 	// Psiphon carries no UDP: QUIC (udp/443) is refused so apps fall back
 	// to TCP at once, other UDP (DNS, games) leaves through plain WARP.
@@ -266,8 +279,6 @@ type nodeAgent struct {
 	xrayEr string
 	cfon   map[string]CfonStatus
 	cfFail map[string]int // failed probes in a row, per country
-	wpSHA  string
-	wpMod  time.Time
 }
 
 func probeClient(port int) *http.Client {
@@ -362,7 +373,6 @@ func (a *nodeAgent) status() AgentStatus {
 		}
 	}
 	a.mu.Unlock()
-	s.WarpPlus = a.warpPlusSHA()
 	s.IPv6 = globalIPv6()
 	s.HasIPv4 = hostHasIPv4()
 	if os.Getenv("SIXRAY_NODE_DIR") == "" {
@@ -382,21 +392,6 @@ func (a *nodeAgent) status() AgentStatus {
 		}
 	}
 	return s
-}
-
-// warpPlusSHA is the sha256 of the warp-plus binary here (cached by mtime).
-func (a *nodeAgent) warpPlusSHA() string {
-	fi, err := os.Stat(warpPlusBin())
-	if err != nil {
-		return ""
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.wpSHA == "" || !fi.ModTime().Equal(a.wpMod) {
-		a.wpSHA, _ = fileSHA(warpPlusBin())
-		a.wpMod = fi.ModTime()
-	}
-	return a.wpSHA
 }
 
 // reload picks up changes made on the node itself (e.g. `sixray node ipv4-block`).
@@ -499,46 +494,9 @@ func (a *nodeAgent) routes() http.Handler {
 		writeJSON(w, a.status())
 	}))
 	mux.HandleFunc("POST /v1/warpplus", a.auth(func(w http.ResponseWriter, r *http.Request) {
-		// warp-plus binary for this node, downloaded and sent by the Iran panel
-		want := r.Header.Get("X-Sha256")
-		b, err := io.ReadAll(io.LimitReader(r.Body, 100<<20))
-		if err != nil {
-			jsonErr(w, 400, err.Error())
-			return
-		}
-		sum := sha256.Sum256(b)
-		if want == "" || hex.EncodeToString(sum[:]) != want {
-			jsonErr(w, 400, "checksum mismatch")
-			return
-		}
-		_ = os.MkdirAll(filepath.Dir(warpPlusBin()), 0o755)
-		if err := writeAtomic(warpPlusBin()+".new", b, 0o755); err != nil {
-			jsonErr(w, 500, err.Error())
-			return
-		}
-		if out, err := run(15*time.Second, warpPlusBin()+".new", "version"); err != nil {
-			os.Remove(warpPlusBin() + ".new")
-			jsonErr(w, 500, "warp-plus does not run here: "+lastLines(out, 2))
-			return
-		}
-		if err := os.Rename(warpPlusBin()+".new", warpPlusBin()); err != nil {
-			jsonErr(w, 500, err.Error())
-			return
-		}
-		a.mu.Lock()
-		running := len(a.conf.Cfon) > 0
-		a.mu.Unlock()
-		if running && os.Getenv("SIXRAY_NODE_DIR") == "" {
-			// restart the instances on the new binary
-			out, _ := run(10*time.Second, "systemctl", "list-units", "--plain", "--no-legend", cfonUnitPrefix+"*")
-			for _, l := range strings.Split(out, "\n") {
-				if f := strings.Fields(l); len(f) > 0 {
-					svc("restart", f[0])
-				}
-			}
-		}
-		go a.cfonReconcile(nil)
-		writeJSON(w, a.status())
+		// 0.2.0/0.2.1 panels sent warp-plus here; since 0.2.2 the agent runs
+		// Psiphon itself and needs no extra binary
+		jsonErr(w, 410, "this node agent (v"+version+") runs Psiphon itself; update the SixRay panel")
 	}))
 	mux.HandleFunc("POST /v1/cfon/test", a.auth(func(w http.ResponseWriter, r *http.Request) {
 		cc := strings.ToUpper(r.URL.Query().Get("cc"))
@@ -628,6 +586,11 @@ func nodeServe() {
 		log.Fatal(err)
 	}
 	a := &nodeAgent{conf: c, cfon: map[string]CfonStatus{}}
+	// 0.2.0/0.2.1 left warp-plus units running: stop them before their
+	// ports are given to Psiphon
+	cfonMu.Lock()
+	cfonMigrate()
+	cfonMu.Unlock()
 	if c.IPv4Block {
 		_ = setIPv4Block(true) // make sure the rules are there
 	}
@@ -775,14 +738,14 @@ func nodeInstall(args []string) {
 	if old != nil {
 		c.Warp, c.Link, c.IPv4Block = old.Warp, old.Link, old.IPv4Block
 		c.APIPort, c.LinkPort, c.ProbePort = old.APIPort, old.LinkPort, old.ProbePort
-		c.Cfon = old.Cfon
+		c.Cfon, c.PsiUpPort = old.Cfon, old.PsiUpPort
 	}
 	// stop our own services first so their ports count as free again
 	svc("stop", nodeUnit)
 	svc("stop", nodeXrayUnit)
-	avoid := map[int]bool{}
+	avoid := map[int]bool{c.PsiUpPort: true}
 	for _, in := range c.Cfon {
-		avoid[in.Port] = true
+		avoid[in.Port], avoid[in.HTTPPort] = true, true
 	}
 	pick := func(want, cur int) int {
 		for _, p := range []int{want, cur} {
@@ -866,10 +829,11 @@ func nodeUninstall(args []string) {
 	if c, err := loadNodeConf(); err == nil {
 		for cc := range c.Cfon {
 			svc("disable", "--now", cfonUnitPrefix+cc+".service")
+			svc("disable", "--now", oldCfonUnitPrefix+cc+".service")
 		}
 	}
 	os.Remove("/etc/systemd/system/" + cfonUnitFile)
-	os.RemoveAll(filepath.Dir(nodeWarpPlusPath))
+	os.Remove("/etc/systemd/system/" + oldCfonUnitFile)
 	for _, u := range []string{nodeXrayUnit, nodeUnit} {
 		svc("disable", "--now", u)
 		os.Remove("/etc/systemd/system/" + u + ".service")

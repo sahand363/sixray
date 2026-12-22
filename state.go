@@ -50,9 +50,8 @@ type AgentStatus struct {
 	Load        string `json:"load"`
 	Configured  bool   `json:"configured"`
 	// since 0.2.0
-	WarpPlus string                `json:"warpPlus,omitempty"` // sha256 of the warp-plus binary on the node
-	Cfon     map[string]CfonStatus `json:"cfon,omitempty"`     // per country (Psiphon exits)
-	Paths    []string              `json:"paths,omitempty"`    // egress paths the node's Xray knows
+	Cfon  map[string]CfonStatus `json:"cfon,omitempty"`  // per country (Psiphon exits)
+	Paths []string              `json:"paths,omitempty"` // egress paths the node's Xray knows
 }
 
 type TestResult struct {
@@ -98,7 +97,7 @@ type Node struct {
 
 	TestPort int `json:"testPort"` // local socks on the Iran xray, routed to this node (for Test)
 
-	// Psiphon exits (warp-plus) on this node, by country code (since 0.2.0)
+	// Psiphon exits on this node, by country code (since 0.2.0)
 	Countries    []string               `json:"countries,omitempty"`
 	CountryTests map[string]*TestResult `json:"countryTests,omitempty"`
 

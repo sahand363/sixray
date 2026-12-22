@@ -593,7 +593,7 @@ func (a *App) handleNodeUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleNodeCountries sets the Psiphon countries of a node. The node work
-// (agent update if old, warp-plus upload, WARP registration per country)
+// (agent update if old, one Psiphon per country on the node)
 // takes a while, so it runs in the background; the node's log and the
 // country status in the panel show how it goes.
 func (a *App) handleNodeCountries(w http.ResponseWriter, r *http.Request) {

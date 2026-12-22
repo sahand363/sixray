@@ -7,19 +7,20 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
 
 // TestLiveIranToAgent: the Iran panel pushes countries to a real node
-// agent API on [::1] (TLS, pinned cert): warp-plus is uploaded (checksum
-// and `warp-plus version` checked on the node), the link config gets its
-// paths, ports are given to the countries. Needs SIXRAY_LIVE_XRAY and
-// SIXRAY_WARPPLUS_URL (a local warp-plus zip for this machine's arch).
+// agent API on [::1] (TLS, pinned cert): the link config gets its paths,
+// the countries get their Psiphon ports and env files, the node's Xray gets
+// the psiphon-up inbound, and unticking removes it all. Needs
+// SIXRAY_LIVE_XRAY.
 func TestLiveIranToAgent(t *testing.T) {
 	bin := os.Getenv("SIXRAY_LIVE_XRAY")
-	if bin == "" || os.Getenv("SIXRAY_WARPPLUS_URL") == "" {
-		t.Skip("set SIXRAY_LIVE_XRAY and SIXRAY_WARPPLUS_URL")
+	if bin == "" {
+		t.Skip("set SIXRAY_LIVE_XRAY")
 	}
 	nd := t.TempDir()
 	t.Setenv("SIXRAY_NODE_DIR", nd)
@@ -62,18 +63,26 @@ func TestLiveIranToAgent(t *testing.T) {
 	}
 	st, _ := app.store.Get()
 	got := st.Node("n1")
-	sum, _ := fileSHA(nodePath("warp-plus"))
-	if sum == "" || got.Agent == nil || got.Agent.WarpPlus != sum {
-		t.Fatalf("warp-plus not on the node (sha %q, agent %+v)", sum, got.Agent)
+	if got.Agent == nil || got.Agent.Version != version {
+		t.Fatalf("agent %+v", got.Agent)
 	}
 	if !slices.Contains(got.Agent.Paths, "v6") || !slices.Contains(got.Agent.Paths, "cf-DE") {
 		t.Fatalf("paths %v", got.Agent.Paths)
 	}
 	c, _ := loadNodeConf()
-	if c.Cfon["DE"] == nil || c.Cfon["DE"].Port == 0 || len(c.Link.Paths) != 2 {
+	if c.Cfon["DE"] == nil || c.Cfon["DE"].Port == 0 || c.Cfon["DE"].HTTPPort == 0 || c.PsiUpPort == 0 || len(c.Link.Paths) != 2 {
 		t.Fatalf("node conf %+v", c)
 	}
-	// a second push does not upload warp-plus again; untick removes the country
+	time.Sleep(300 * time.Millisecond) // reconcile runs in the background
+	env, _ := os.ReadFile(nodePath("psiphon/DE.env"))
+	if !strings.Contains(string(env), fmt.Sprintf("PSI_UPSTREAM=socks5://127.0.0.1:%d", c.PsiUpPort)) {
+		t.Fatalf("env %q", env)
+	}
+	xj, _ := os.ReadFile(nodePath("xray.json"))
+	if !strings.Contains(string(xj), `"psiphon-up"`) {
+		t.Fatal("node xray has no psiphon-up inbound")
+	}
+	// untick removes the country
 	_ = app.store.Update(func(st *State) error { st.Node("n1").Countries = nil; return nil })
 	if err := app.pushNode("n1"); err != nil {
 		t.Fatal(err)
