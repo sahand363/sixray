@@ -73,8 +73,8 @@ func NewApp(dir string) (*App, error) {
 // ---------- apply ----------
 
 func (a *App) applyIran() error {
-	if xrayBin() == "" {
-		return errors.New("Xray is not installed on this server (SSH menu → Update Xray core)")
+	if err := ensureIranXray(a.dir); err != nil {
+		return err
 	}
 	if err := a.store.Update(func(st *State) error {
 		if st.StatsPort == 0 {
@@ -88,7 +88,7 @@ func (a *App) applyIran() error {
 	if err != nil {
 		return err
 	}
-	err = applyXrayConfig(xrayBin(), xrayConfigPath(), "xray", BuildIranConfig(st), a.dir+"/backup")
+	err = applyXrayConfig(xrayBin(), xrayConfigPath(a.dir), iranXrayUnit, BuildIranConfig(st), a.dir+"/backup")
 	a.errMu.Lock()
 	if err != nil {
 		a.applyErr = err.Error()
@@ -326,7 +326,7 @@ func handleQR(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
 	st, _ := a.store.Get()
-	core := DetectCore("xray")
+	core := DetectCore(iranXrayUnit)
 	a.errMu.Lock()
 	ae := a.applyErr
 	a.errMu.Unlock()
@@ -355,9 +355,14 @@ func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleCoreUpdate(w http.ResponseWriter, r *http.Request) {
-	var b struct{ Version string }
+	var b struct{ Version, URL string }
 	_ = decode(r, &b)
 	v := strings.TrimSpace(b.Version)
+	u := strings.TrimSpace(b.URL)
+	if u != "" && !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
+		jsonErr(w, 400, "mirror must be an http(s) URL of the Xray zip")
+		return
+	}
 	if v != "" && !regexp.MustCompile(`^v?[0-9][0-9.]*$`).MatchString(v) {
 		jsonErr(w, 400, "bad version")
 		return
@@ -375,13 +380,13 @@ func (a *App) handleCoreUpdate(w http.ResponseWriter, r *http.Request) {
 	j.Running, j.Log, j.OK = true, "", false
 	j.mu.Unlock()
 	go func() {
-		err := runCoreInstall(v, j)
+		err := installOwnXray(a.dir, xrayInstallOpts{Version: v, URL: u}, j)
 		if err == nil {
 			if st, _ := a.store.Get(); len(st.Inbounds) > 0 || len(st.Nodes) > 0 {
 				err = a.applyIran()
 			}
 			if err == nil {
-				err = restartAndCheck("xray")
+				err = restartAndCheck(iranXrayUnit)
 			}
 		}
 		j.mu.Lock()
@@ -402,7 +407,7 @@ func (a *App) handleCoreJob(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleCoreRestart(w http.ResponseWriter, r *http.Request) {
-	if err := restartAndCheck("xray"); err != nil {
+	if err := restartAndCheck(iranXrayUnit); err != nil {
 		jsonErr(w, 500, err.Error())
 		return
 	}

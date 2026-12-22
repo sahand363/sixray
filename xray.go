@@ -1,54 +1,24 @@
 package main
 
-// Xray on the Iran server: SixRay generates the whole config.json from its
-// own state, tests it with `xray run -test`, keeps the file's owner/mode,
-// restarts xray and rolls back to the previous file if xray does not come up.
+// Xray config: SixRay generates the whole config of its OWN Xray instance
+// (sixray-xray.service, see core.go) from its state, tests it with
+// `xray run -test`, keeps the file's owner/mode, restarts that unit and rolls
+// back to the previous file if it does not come up. Other Xray installs on
+// the server are never read or touched.
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
-	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 )
-
-const xrayInstallScript = "https://github.com/XTLS/Xray-install/raw/main/install-release.sh"
-
-func xrayBin() string {
-	if p := os.Getenv("SIXRAY_XRAY_BIN"); p != "" {
-		return p
-	}
-	for _, p := range []string{"/usr/local/bin/xray", "/usr/bin/xray"} {
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	if p, err := exec.LookPath("xray"); err == nil {
-		return p
-	}
-	return ""
-}
-
-func xrayConfigPath() string {
-	if p := os.Getenv("SIXRAY_XRAY_CONFIG"); p != "" {
-		return p
-	}
-	out, _ := run(5*time.Second, "systemctl", "show", "xray", "-p", "ExecStart", "--value")
-	if m := regexp.MustCompile(`-(?:config|c)[ =]([^ ;]+\.json)`).FindStringSubmatch(out); m != nil {
-		return m[1]
-	}
-	return "/usr/local/etc/xray/config.json"
-}
 
 type CoreInfo struct {
 	Installed bool   `json:"installed"`
@@ -300,10 +270,6 @@ func applyXrayConfig(bin, path, service string, cfg M, backupDir string) error {
 	}
 	if oldErr == nil && backupDir != "" {
 		_ = os.MkdirAll(backupDir, 0o700)
-		orig := filepath.Join(backupDir, "xray-config.orig.json")
-		if _, err := os.Stat(orig); os.IsNotExist(err) {
-			_ = os.WriteFile(orig, old, 0o600) // the config as it was before SixRay
-		}
 		_ = os.WriteFile(filepath.Join(backupDir, "xray-config.prev.json"), old, 0o600)
 	}
 	if err := writeAtomic(path, data, mode); err != nil {
@@ -376,50 +342,10 @@ func queryStats(bin string, port int) (map[string]int64, error) {
 	return m, nil
 }
 
-// ---------- xray core install / update (official XTLS script) ----------
-
-func coreInstallCmd(version string) string {
-	line := "curl -fsSL " + xrayInstallScript + " -o /tmp/xray-install.sh && bash /tmp/xray-install.sh install"
-	if version != "" {
-		line += " --version " + version
-	}
-	return line
-}
-
-func runCoreInstall(version string, w io.Writer) error {
-	cmd := exec.Command("bash", "-c", coreInstallCmd(version))
-	cmd.Stdout, cmd.Stderr = w, w
-	if err := cmd.Run(); err != nil {
-		return err
-	}
-	svc("enable", "xray")
-	return nil
-}
-
 // ---------- certificates readable by xray ----------
 
-// xrayServiceGroup returns the gid xray.service runs with (nobody → nogroup).
-func xrayServiceGroup() (int, bool) {
-	u := strings.TrimSpace(svc("show", "-p", "User", "--value", "xray"))
-	g := strings.TrimSpace(svc("show", "-p", "Group", "--value", "xray"))
-	if u == "" || u == "root" {
-		return 0, false
-	}
-	if g != "" {
-		if pg, err := user.LookupGroup(g); err == nil {
-			id, _ := strconv.Atoi(pg.Gid)
-			return id, true
-		}
-	}
-	if pu, err := user.Lookup(u); err == nil {
-		id, _ := strconv.Atoi(pu.Gid)
-		return id, true
-	}
-	return 0, false
-}
-
-// shareCert copies a certificate into /etc/sixray/certs/<domain>/ so xray's
-// service user can read it (folder and key get xray's group). Returns the
+// shareCert copies a certificate into /etc/sixray/certs/<domain>/ so SixRay's
+// Xray service user can read it (folder and key get its group). Returns the
 // shared paths. Copies again only when the source changed.
 func shareCert(dir, domain, certFile, keyFile string) (string, string, error) {
 	if domain == "" || certFile == "" || keyFile == "" {

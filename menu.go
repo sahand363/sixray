@@ -164,7 +164,7 @@ func drawMenu(dir string) {
 	a, _ := NewApp(dir)
 	c := a.cfg
 	panel := svc("is-active", "sixray")
-	core := DetectCore("xray")
+	core := DetectCore(iranXrayUnit)
 	coreS := cRed + "not installed" + cReset
 	if core.Installed {
 		coreS = core.Version + "  " + dot(core.Active, orDefault(core.State, "?"))
@@ -280,11 +280,10 @@ func runMenu(dir string) {
 				return
 			}
 		case "11":
+			fmt.Println("  Updates only SixRay's own Xray (" + iranXrayDir + "). Other Xray installs are not touched.")
 			v := prompt("Xray version (empty = latest)", "")
-			if v != "" && !strings.HasPrefix(v, "v") {
-				v = "v" + v
-			}
-			if err := runCoreInstall(v, os.Stdout); err != nil {
+			u := prompt("Mirror URL or local zip (empty = GitHub)", os.Getenv("SIXRAY_XRAY_URL"))
+			if err := installOwnXray(dir, xrayInstallOpts{Version: v, URL: u}, os.Stdout); err != nil {
 				fmt.Println("  Xray install failed:", err)
 				break
 			}
@@ -294,18 +293,18 @@ func runMenu(dir string) {
 					fmt.Println("  Config:", err)
 				}
 			}
-			_ = restartAndCheck("xray")
-			fmt.Println("  Xray:", DetectCore("xray").Version)
+			_ = restartAndCheck(iranXrayUnit)
+			fmt.Println("  Xray:", DetectCore(iranXrayUnit).Version)
 		case "12":
 			restartPanel()
-			if err := restartAndCheck("xray"); err != nil {
+			if err := restartAndCheck(iranXrayUnit); err != nil {
 				fmt.Println("  Xray:", err)
 			} else {
 				fmt.Println("  Xray restarted.")
 			}
 		case "13":
-			fmt.Println("  sixray: " + svc("is-active", "sixray") + "    xray: " + svc("is-active", "xray"))
-			cmd := exec.Command("journalctl", "-u", "sixray", "-u", "xray", "-n", "30", "--no-pager")
+			fmt.Println("  sixray: " + svc("is-active", "sixray") + "    sixray-xray: " + svc("is-active", iranXrayUnit))
+			cmd := exec.Command("journalctl", "-u", "sixray", "-u", iranXrayUnit, "-n", "30", "--no-pager")
 			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 			_ = cmd.Run()
 		case "14":
@@ -544,20 +543,15 @@ func selfUpdate() error {
 }
 
 func uninstall(dir string) {
-	fmt.Println("  This removes the SixRay panel from this server. Xray itself stays installed.")
+	fmt.Println("  This removes the SixRay panel and SixRay's own Xray (sixray-xray.service, " + iranXrayDir + ").")
+	fmt.Println("  Any other Xray on this server (xray.service, XRay One, ...) is not touched.")
 	fmt.Println("  Foreign nodes keep running until you remove them (sixray node uninstall on each).")
 	if !yes("Uninstall SixRay?") {
 		return
 	}
-	orig := filepath.Join(dir, "backup", "xray-config.orig.json")
-	if _, err := os.Stat(orig); err == nil && yes("Restore the Xray config that was there before SixRay") {
-		if b, err := os.ReadFile(orig); err == nil {
-			_ = writeAtomic(xrayConfigPath(), b, 0o644)
-			_ = restartAndCheck("xray")
-		}
-	}
 	svc("disable", "--now", "sixray")
 	os.Remove("/etc/systemd/system/sixray.service")
+	removeOwnXray()
 	svc("daemon-reload")
 	if yes("Also delete panel data (" + dir + ": login, nodes, clients, certificates)?") {
 		os.RemoveAll(dir)

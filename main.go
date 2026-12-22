@@ -11,12 +11,13 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/term"
 )
 
-var version = "0.1.0"
+var version = "0.1.1"
 
 func dataDir() string {
 	if d := os.Getenv("SIXRAY_DIR"); d != "" {
@@ -38,7 +39,7 @@ func main() {
 		initDefaults(dir, true)
 	case "", "menu":
 		if cmd == "" && !term.IsTerminal(int(os.Stdin.Fd())) {
-			fmt.Println("usage: sixray [menu|serve|init|node|update|update-xray|port-free|uninstall|version]")
+			fmt.Println("usage: sixray [menu|serve|init|node|update|install-xray|update-xray|port-free|uninstall|version]")
 			return
 		}
 		runMenu(dir)
@@ -50,11 +51,25 @@ func main() {
 			os.Exit(1)
 		}
 	case "update-xray", "install-xray":
-		v := ""
-		if len(os.Args) > 2 {
-			v = os.Args[2]
+		o := xrayInstallOpts{}
+		args := os.Args[2:]
+		for i := 0; i < len(args); i++ {
+			switch a := args[i]; {
+			case a == "--url" && i+1 < len(args):
+				i++
+				o.URL = args[i]
+			case strings.HasPrefix(a, "--url="):
+				o.URL = strings.TrimPrefix(a, "--url=")
+			case a == "--keep":
+				o.Keep = true
+			case strings.HasPrefix(a, "-"):
+				fmt.Println("usage: sixray install-xray [VERSION] [--url ZIP_URL_OR_PATH] [--keep]")
+				os.Exit(2)
+			default:
+				o.Version = a
+			}
 		}
-		if err := runCoreInstall(v, os.Stdout); err != nil {
+		if err := installOwnXray(dir, o, os.Stdout); err != nil {
 			fmt.Println("Xray install failed:", err)
 			os.Exit(1)
 		}
@@ -84,7 +99,7 @@ func main() {
 	case "version", "-v", "--version":
 		fmt.Println("SixRay", version)
 	default:
-		fmt.Println("usage: sixray [menu|serve|init|node|update|update-xray|port-free|uninstall|version]")
+		fmt.Println("usage: sixray [menu|serve|init|node|update|install-xray|update-xray|port-free|uninstall|version]")
 		os.Exit(2)
 	}
 }
@@ -97,7 +112,20 @@ func serve(dir string) {
 	if app.cfg.User == "" || app.cfg.Port == 0 {
 		log.Fatal("not initialised yet: run `sixray init`")
 	}
-	if st, _ := app.store.Get(); len(st.Inbounds) > 0 || len(st.Nodes) > 0 {
+	if xrayBin() == "" {
+		// the installer could not get Xray: try once more in the background
+		go func() {
+			if err := installOwnXray(dir, xrayInstallOpts{}, log.Writer()); err != nil {
+				log.Printf("SixRay Xray install: %v", err)
+				return
+			}
+			if st, _ := app.store.Get(); len(st.Inbounds) > 0 || len(st.Nodes) > 0 {
+				if err := app.applyIran(); err != nil {
+					log.Printf("xray config: %v", err)
+				}
+			}
+		}()
+	} else if st, _ := app.store.Get(); len(st.Inbounds) > 0 || len(st.Nodes) > 0 {
 		go func() {
 			if err := app.applyIran(); err != nil {
 				log.Printf("xray config: %v", err)
@@ -171,7 +199,7 @@ func (a *App) certSyncLoop() {
 			if string(old) != string(cur) {
 				_ = os.WriteFile(cf+".loaded", cur, 0o600)
 				if len(old) > 0 {
-					_ = restartAndCheck("xray")
+					_ = restartAndCheck(iranXrayUnit)
 				}
 			}
 		}

@@ -5,7 +5,6 @@ package main
 // config push and the on-demand Test.
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -116,8 +115,9 @@ func httpGet(u string, max int64) ([]byte, error) {
 }
 
 // artifact returns a local path of "sixray" or "xray" for a node architecture.
-// Same architecture: the files this server runs. Other architecture: fetched
-// once from GitHub (Iran can reach it) with checksum checks, then cached.
+// Same architecture: the files this server runs (for xray: SixRay's own Xray,
+// never another tool's). Other architecture: fetched once from GitHub (Iran
+// can reach it) with checksum checks, then cached.
 func (a *App) artifact(kind, arch string) (string, error) {
 	artMu.Lock()
 	defer artMu.Unlock()
@@ -158,46 +158,25 @@ func (a *App) artifact(kind, arch string) (string, error) {
 		if p := xrayBin(); p != "" {
 			ver = xrayVersion(p)
 		}
-		dst := filepath.Join(cache, fmt.Sprintf("xray-%s-linux-%s", orDefault(ver, "latest"), arch))
-		if _, err := os.Stat(dst); err == nil {
+		// SixRay's own Xray is another arch (or missing): download the same
+		// version for the node's arch here in Iran (checksum verified), cache it.
+		tag := ""
+		if ver != "" {
+			tag = "v" + strings.TrimPrefix(ver, "v")
+		}
+		cdir := filepath.Join(cache, fmt.Sprintf("xray-%s-linux-%s.d", orDefault(tag, "latest"), arch))
+		dst := filepath.Join(cdir, "xray")
+		if elfArch(dst) == arch {
 			return dst, nil
 		}
-		zipName := map[string]string{"amd64": "Xray-linux-64.zip", "arm64": "Xray-linux-arm64-v8a.zip"}[arch]
-		base := "https://github.com/XTLS/Xray-core/releases/latest/download/"
-		if ver != "" {
-			base = "https://github.com/XTLS/Xray-core/releases/download/v" + ver + "/"
-		}
-		z, err := httpGet(base+zipName, 200<<20)
+		z, _, err := downloadXrayZip(arch, tag, nil)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("xray for %s: %v", arch, err)
 		}
-		if dg, err := httpGet(base+zipName+".dgst", 1<<16); err == nil {
-			s := sha256.Sum256(z)
-			if !strings.Contains(strings.ToLower(string(dg)), hex.EncodeToString(s[:])) {
-				return "", errors.New("xray zip checksum mismatch")
-			}
-		} else {
-			return "", fmt.Errorf("xray checksum file: %v", err)
+		if err := extractXray(z, cdir, arch, map[string]bool{"xray": true}); err != nil {
+			return "", fmt.Errorf("xray for %s: %v", arch, err)
 		}
-		zr, err := zip.NewReader(bytes.NewReader(z), int64(len(z)))
-		if err != nil {
-			return "", err
-		}
-		for _, f := range zr.File {
-			if f.Name == "xray" {
-				rc, err := f.Open()
-				if err != nil {
-					return "", err
-				}
-				b, err := io.ReadAll(rc)
-				rc.Close()
-				if err != nil {
-					return "", err
-				}
-				return dst, os.WriteFile(dst, b, 0o755)
-			}
-		}
-		return "", errors.New("xray not found in the release zip")
+		return dst, nil
 	}
 	return "", errors.New("unknown artifact")
 }

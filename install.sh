@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # SixRay installer for the Iran (main) server. Asks nothing: installs the
 # panel with a free random port, a secret path and a random login, installs
-# the official Xray core if it is missing, then opens the SSH menu.
+# SixRay's OWN Xray (sixray-xray.service, /usr/local/share/sixray/xray),
+# separate from any other Xray on the server, then opens the SSH menu.
+# Mirror for Xray: SIXRAY_XRAY_URL=<zip url or path> bash install.sh
 #   bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/install.sh)
 set -euo pipefail
 REPO="sahand363/sixray"
@@ -9,7 +11,8 @@ BIN=/usr/local/bin/sixray
 DIR=/etc/sixray
 LOG=/var/log/sixray-install.log
 step(){ printf '\r\033[K[%3s%%] %s\n' "$1" "$2"; }
-fail(){ echo; echo "ERROR: $*"; echo "Details: $LOG"; exit 1; }
+logtail(){ echo "----- last 20 lines of $LOG -----"; tail -n 20 "$LOG" 2>/dev/null; echo "-----"; }
+fail(){ echo; echo "ERROR: $*"; logtail; echo "Full log: $LOG"; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || { echo "Run as root"; exit 1; }
 : > "$LOG"
@@ -55,19 +58,28 @@ step 55 "Creating panel settings (free port, secret path, random login)"
 mkdir -p "$DIR" && chmod 711 "$DIR"
 SIXRAY_DIR=$DIR "$BIN" init > "$TMP/init.txt" 2>>"$LOG" || fail "init failed"
 
-if [ -x /usr/local/bin/xray ] || command -v xray >/dev/null 2>&1; then
-  step 80 "Xray core already installed: $(xray version 2>/dev/null | head -1 | awk '{print $2}')"
+XRAY_OK=1
+if [ -x /usr/local/share/sixray/xray ]; then
+  step 65 "SixRay's own Xray is already installed"
+  SIXRAY_DIR=$DIR "$BIN" install-xray --keep >>"$LOG" 2>&1 || XRAY_OK=0
 else
-  step 65 "Installing the official Xray core (XTLS script)"
-  SIXRAY_DIR=$DIR "$BIN" install-xray >>"$LOG" 2>&1 || fail "Xray install failed"
-  step 80 "Xray core installed"
+  step 65 "Downloading SixRay's own Xray core (separate from any other Xray)"
+  SIXRAY_DIR=$DIR "$BIN" install-xray >>"$LOG" 2>&1 || XRAY_OK=0
+fi
+if [ "$XRAY_OK" = 1 ]; then
+  step 80 "Xray ready: $(/usr/local/share/sixray/xray version 2>/dev/null | head -1 | awk '{print $2}') (sixray-xray.service)"
+else
+  echo; echo "WARNING: SixRay's Xray could not be installed. The panel is installed anyway."
+  logtail
+  echo "Retry later: sixray install-xray   (or with a mirror: sixray install-xray --url <Xray zip url or path>)"
+  echo
 fi
 
 step 90 "Starting the panel"
 systemctl enable sixray >>"$LOG" 2>&1
 systemctl restart sixray
 sleep 1
-systemctl is-active --quiet sixray || fail "sixray did not start (journalctl -u sixray)"
+systemctl is-active --quiet sixray || { journalctl -u sixray -n 20 --no-pager -o cat >>"$LOG" 2>&1; fail "sixray did not start (journalctl -u sixray)"; }
 step 100 "Done"
 cat "$TMP/init.txt"
 echo "  Open the menu any time with: sixray"

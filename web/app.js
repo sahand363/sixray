@@ -5,10 +5,10 @@ const T = {
   en: {
     loginHint: 'Sign in to manage your Iran server and foreign IPv6 nodes.', user: 'Username', pass: 'Password', signIn: 'Sign in',
     dash: 'Dashboard', nodes: 'Nodes', inbounds: 'Inbounds', clients: 'Clients', logout: 'Log out',
-    xray: 'Xray on this server', panel: 'Panel version', onlineTotal: 'online / total', allSub: 'Subscription with every config',
+    xray: "SixRay's Xray", panel: 'Panel version', onlineTotal: 'online / total', allSub: 'Subscription with every config',
     copy: 'Copy', newLink: 'New link', copied: 'Copied', topo: 'How traffic flows',
     topoText: 'Client → this Iran server → (IPv6, VLESS Reality) → foreign node with only IPv6 → IPv6 sites directly, every IPv4 site through Cloudflare WARP → internet.',
-    coreTitle: 'Xray core', coreHint: 'Install or update with the official XTLS script. Your config is kept.', updateCore: 'Install / update', restart: 'Restart',
+    coreTitle: 'Xray core', coreHint: "SixRay's own Xray (sixray-xray.service). Downloaded from XTLS GitHub releases with SHA256 check; other Xray installs on this server are not touched. Optional: mirror URL of the Xray zip.", updateCore: 'Install / update', restart: 'Restart',
     nodesHint: 'Foreign servers reached over IPv6. Each one exits IPv6 directly and IPv4 through WARP.', addNode: 'Add node',
     inboundsHint: 'What your users connect to on this Iran server. Each inbound chooses the node it exits through.', quick: 'Quick setup',
     addClient: 'Add client', name: 'Name', ipv6: 'Node IPv6 address (or domain with AAAA)', sshPort: 'SSH port', sshUser: 'SSH user', sshPass: 'SSH password',
@@ -31,10 +31,10 @@ const T = {
   fa: {
     loginHint: 'برای مدیریت سرور ایران و نودهای IPv6 خارج وارد شوید.', user: 'نام کاربری', pass: 'رمز عبور', signIn: 'ورود',
     dash: 'داشبورد', nodes: 'نودها', inbounds: 'اینباندها', clients: 'کاربران', logout: 'خروج',
-    xray: 'Xray این سرور', panel: 'نسخه پنل', onlineTotal: 'آنلاین / کل', allSub: 'لینک اشتراک همه کانفیگ‌ها',
+    xray: 'Xray مخصوص SixRay', panel: 'نسخه پنل', onlineTotal: 'آنلاین / کل', allSub: 'لینک اشتراک همه کانفیگ‌ها',
     copy: 'کپی', newLink: 'لینک جدید', copied: 'کپی شد', topo: 'مسیر ترافیک',
     topoText: 'کاربر ← سرور ایران ← (IPv6، VLESS Reality) ← نود خارج که فقط IPv6 دارد ← سایت‌های IPv6 مستقیم، همه سایت‌های IPv4 از طریق Cloudflare WARP ← اینترنت.',
-    coreTitle: 'هسته Xray', coreHint: 'نصب یا به‌روزرسانی با اسکریپت رسمی XTLS. کانفیگ شما حفظ می‌شود.', updateCore: 'نصب / به‌روزرسانی', restart: 'ری‌استارت',
+    coreTitle: 'هسته Xray', coreHint: 'Xray مستقل SixRay (sixray-xray.service). از ریلیزهای XTLS در GitHub با بررسی SHA256 دانلود می‌شود و به Xray دیگر روی سرور دست نمی‌زند. اختیاری: آدرس میرور فایل zip.', updateCore: 'نصب / به‌روزرسانی', restart: 'ری‌استارت',
     nodesHint: 'سرورهای خارج که از طریق IPv6 وصل می‌شوند. ترافیک IPv6 مستقیم و IPv4 از WARP خارج می‌شود.', addNode: 'افزودن نود',
     inboundsHint: 'چیزی که کاربران به آن روی سرور ایران وصل می‌شوند. هر اینباند نود خروجی خودش را دارد.', quick: 'ساخت سریع',
     addClient: 'افزودن کاربر', name: 'نام', ipv6: 'آدرس IPv6 نود (یا دامنه با AAAA)', sshPort: 'پورت SSH', sshUser: 'کاربر SSH', sshPass: 'رمز SSH',
@@ -139,7 +139,7 @@ $('#allSubQr').onclick = () => qr(S.status.allSub, t('allSub'));
 $('#allSubReset').onclick = async () => { if (!ask(t('newLink') + '?')) return; await api('sub/reset', { method: 'POST' }); load(); };
 $('#coreRestartBtn').onclick = async () => { try { await api('core/restart', { method: 'POST' }); toast('OK'); load(); } catch (e) { toast(e.message, 5000); } };
 $('#coreUpdBtn').onclick = async () => {
-  try { await api('core/update', { method: 'POST', body: { version: $('#verInput').value.trim() } }); } catch (e) { toast(e.message); return; }
+  try { await api('core/update', { method: 'POST', body: { version: $('#verInput').value.trim(), url: $('#mirrorInput').value.trim() } }); } catch (e) { toast(e.message); return; }
   const lg = $('#jobLog'); lg.classList.remove('hidden');
   const poll = async () => { const j = await api('core/job'); lg.textContent = j.log; lg.scrollTop = 1e9; if (j.running) setTimeout(poll, 1500); else { toast(j.ok ? 'OK' : 'Failed'); load(); } };
   poll();
