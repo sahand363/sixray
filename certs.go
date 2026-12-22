@@ -154,15 +154,21 @@ var (
 // <dataDir>/certs/<domain>/. It asks nothing and prints every step:
 //
 //  1. port 80 free: SixRay answers the HTTP-01 check itself;
-//  2. nginx holds port 80 and serves this domain: webroot (the check file
-//     is put in that site's root, checked locally first);
-//  3. another service holds port 80: it is stopped for about a minute and
-//     ALWAYS started again afterwards, whatever happens; proxy cores and
-//     panels (xray, x-ui, …), docker, ssh and SixRay are never stopped;
-//  4. otherwise: TLS-ALPN-01 on port 443 when 443 is free.
+//  2. nginx holds port 80 and serves this domain: webroot (no downtime;
+//     the check file is put in that site's root, checked locally first);
+//  3. any other program holds port 80 (another Xray such as XRay One's
+//     xray-one-agent, xray.service, nginx, a panel, a docker container …):
+//     it is found with ss (IPv4 + IPv6), mapped from its pid to its systemd
+//     service or container, stopped for the few seconds of the check and
+//     ALWAYS started again (also on error, panic or Ctrl-C) and confirmed
+//     active. sshd is never stopped; SixRay's own panel just releases its
+//     listener. If HTTP-01 fails while port 443 is free, TLS-ALPN-01 is
+//     tried in the same window;
+//  4. a holder that is no service/container (or sshd): TLS-ALPN-01 on port
+//     443, freeing 443 the same way when needed.
 //
 // The firewall (ufw, firewalld or iptables) is opened for the port used and
-// put back afterwards.
+// put back afterwards. Never self-signed.
 func ObtainCert(dataDir, domain, email string, logf func(string, ...any)) (string, string, error) {
 	cf, kf, _, err := ObtainCertMethod(dataDir, domain, email, logf)
 	return cf, kf, err
@@ -172,32 +178,23 @@ func ObtainCertMethod(dataDir, domain, email string, logf func(string, ...any)) 
 	certMu.Lock()
 	defer certMu.Unlock()
 	logf("Let's Encrypt certificate for %s", domain)
-	h := portHolderFull(acmeHTTPPort)
-	tryALPN := func(why string) (string, string, string, error) {
-		if !tcpFree(acmeTLSPort) {
-			u, n := portHolder(acmeTLSPort)
-			return "", "", "", fmt.Errorf("%s, and port 443 is also busy (%s) so TLS-ALPN-01 cannot be used either; free port 80 or 443 for a minute", why, orDefault(u, n))
-		}
-		logf("%s: using TLS-ALPN-01 on port 443 instead", why)
-		cf, kf, err := acmeIssue(dataDir, domain, email, "tls-alpn-01", "", logf)
-		return cf, kf, "tls-alpn-01", err
-	}
-	if h.free {
+	s80 := scanPort(acmeHTTPPort)
+	if s80.free {
 		logf("Port 80 is free: SixRay answers the check itself (HTTP-01)")
 		cf, kf, err = acmeIssue(dataDir, domain, email, "http-01", "", logf)
-		if err != nil && tcpFree(acmeTLSPort) {
+		if err != nil {
 			logf("HTTP-01 failed (%v)", err)
-			return tryALPN("HTTP-01 did not pass")
+			return obtainALPN(dataDir, domain, email, "HTTP-01 did not pass", logf)
 		}
-		return cf, kf, "http-01", err
+		return cf, kf, "http-01", nil
 	}
-	logf("Port 80 is used by %s", h.describe())
-	for _, l := range h.lines {
+	logf("Port 80 is used by %s", s80.describe())
+	for _, l := range s80.lines {
 		logf("  ss: %s", l)
 	}
-	if h.isNginx() {
+	if s80.hasNginx() {
 		if root := nginxWebroot(domain); root != "" {
-			logf("nginx serves %s on port 80: webroot %s", domain, root)
+			logf("nginx serves %s on port 80: webroot %s (nothing is stopped)", domain, root)
 			cf, kf, err = acmeIssue(dataDir, domain, email, "webroot", root, logf)
 			if err == nil {
 				return cf, kf, "webroot", nil
@@ -207,137 +204,74 @@ func ObtainCertMethod(dataDir, domain, email string, logf func(string, ...any)) 
 			logf("nginx does not serve %s on port 80 (no matching server block with a root)", domain)
 		}
 	}
-	if why := h.protected(); why != "" {
-		return tryALPN(fmt.Sprintf("%s is not stopped (%s)", h.describe(), why))
+	if why := unstoppableReason(s80.targets, selfRelease != nil); why != "" {
+		logf("Port 80 cannot be freed: %s", why)
+		return obtainALPN(dataDir, domain, email, "port 80 cannot be freed ("+why+")", logf)
 	}
-	// stop the holder for the check, start it again in every case
-	logf("Stopping %s for about a minute ...", h.unit)
-	if out, e := run(40*time.Second, "systemctl", "stop", h.unit); e != nil {
-		svc("start", h.unit)
-		return tryALPN(fmt.Sprintf("could not stop %s (%s)", h.unit, lastLines(out, 2)))
+	restore, ferr := freePortFor(s80, logf)
+	if ferr != nil {
+		logf("%v", ferr)
+		return obtainALPN(dataDir, domain, email, "port 80 could not be freed", logf)
 	}
-	defer func() {
-		logf("Starting %s again ...", h.unit)
-		out, e := run(60*time.Second, "systemctl", "start", h.unit)
-		if e != nil {
-			logf("WARNING: %s did not start again: %s (run: systemctl start %s)", h.unit, lastLines(out, 3), h.unit)
-		} else {
-			logf("%s is running again", h.unit)
-		}
-	}()
-	for i := 0; i < 40 && !tcpFree(acmeHTTPPort); i++ {
-		time.Sleep(250 * time.Millisecond)
-	}
-	if !tcpFree(acmeHTTPPort) {
-		u, n := portHolder(acmeHTTPPort)
-		return "", "", "", fmt.Errorf("port 80 is still busy after stopping %s (now %s)", h.unit, orDefault(u, n))
-	}
-	cf, kf, err = acmeIssue(dataDir, domain, email, "http-01", "", logf)
-	return cf, kf, "http-01 (" + h.unit + " stopped for the check)", err
-}
-
-// ---------- who holds a port ----------
-
-type holder struct {
-	free  bool
-	unit  string // systemd service, "" when not one
-	name  string // program
-	scope string // cgroup leaf (docker-….scope etc.)
-	lines []string
-}
-
-func (h holder) describe() string {
-	if h.unit != "" {
-		return h.name + " (" + h.unit + ")"
-	}
-	if h.scope != "" {
-		return h.name + " (" + h.scope + ")"
-	}
-	return h.name
-}
-
-func (h holder) isNginx() bool {
-	return strings.HasPrefix(h.name, "nginx") || strings.HasPrefix(h.unit, "nginx")
-}
-
-// neverStop: services that must keep running even for a minute: proxy
-// cores and panels (their users would be cut off), containers, ssh and
-// SixRay itself.
-var neverStop = []string{"xray", "x-ui", "3x-ui", "marzban", "marzneshin", "pasarguard", "hiddify", "s-ui", "sing-box",
-	"hysteria", "v2ray", "trojan", "tuic", "docker", "containerd", "podman", "ssh", "sixray", "wireguard", "wg-quick", "openvpn"}
-
-func (h holder) protected() string {
-	if h.unit == "" {
-		if h.scope != "" {
-			return "it runs in " + h.scope + ", not as a service SixRay can stop and start"
-		}
-		return "it is not a systemd service SixRay can stop and start"
-	}
-	low := strings.ToLower(h.unit + " " + h.name)
-	for _, no := range neverStop {
-		if strings.Contains(low, no) {
-			return "SixRay never stops " + no + " services"
-		}
-	}
-	if strings.HasPrefix(h.scope, "docker") || strings.Contains(h.scope, "containerd") {
-		return "it runs in a container"
-	}
-	return ""
-}
-
-var ssUserRe = regexp.MustCompile(`\("([^"]+)",pid=(\d+)`)
-
-// portHolder: the systemd service and program listening on TCP port p.
-func portHolder(p int) (unit, name string) {
-	h := portHolderFull(p)
-	if h.free {
-		return "", "nobody"
-	}
-	return h.unit, h.name
-}
-
-func portHolderFull(p int) holder {
-	h := holder{name: "another program"}
-	if tcpFree(p) {
-		h.free = true
-		return h
-	}
-	out, err := run(5*time.Second, "ss", "-Hltnp", "sport", "=", fmt.Sprintf(":%d", p))
-	pids := []string{}
+	defer restore() // ALWAYS start the holders again
+	stopped := stoppedNames(s80.targets)
+	cf, kf, err = acmeIssueTimeout(dataDir, domain, email, "http-01", "", 2*time.Minute, logf)
 	if err == nil {
-		for _, l := range strings.Split(out, "\n") {
-			if l = strings.TrimSpace(l); l == "" {
-				continue
-			}
-			h.lines = append(h.lines, strings.Join(strings.Fields(l), " "))
-			for _, m := range ssUserRe.FindAllStringSubmatch(l, -1) {
-				if h.name == "another program" {
-					h.name = m[1]
-				}
-				pids = append(pids, m[2])
-			}
+		logf("Certificate OK (HTTP-01)")
+		return cf, kf, "http-01 (" + stopped + " stopped for the check)", nil
+	}
+	logf("HTTP-01 failed: %v", err)
+	if tcpFree(acmeTLSPort) {
+		logf("Port 443 is free now too: trying TLS-ALPN-01 before starting %s again", stopped)
+		cf2, kf2, err2 := acmeIssueTimeout(dataDir, domain, email, "tls-alpn-01", "", 2*time.Minute, logf)
+		if err2 == nil {
+			logf("Certificate OK (TLS-ALPN-01)")
+			return cf2, kf2, "tls-alpn-01 (" + stopped + " stopped for the check)", nil
+		}
+		return "", "", "", fmt.Errorf("HTTP-01: %v; TLS-ALPN-01: %v", err, err2)
+	}
+	return "", "", "", err
+}
+
+func stoppedNames(ts []portTarget) string {
+	n := []string{}
+	for _, t := range ts {
+		switch t.kind {
+		case kindUnit:
+			n = append(n, t.unit)
+		case kindContainer:
+			n = append(n, "container "+t.name)
+		default:
+			n = append(n, "SixRay panel listener")
 		}
 	}
-	for _, pid := range pids {
-		cg, err := os.ReadFile("/proc/" + pid + "/cgroup")
-		if err != nil {
-			continue
-		}
-		h.name += " (pid " + pid + ")"
-		for _, part := range strings.Split(strings.TrimSpace(string(cg)), "/") {
-			switch {
-			case strings.HasSuffix(part, ".service"):
-				h.unit = part
-			case strings.HasSuffix(part, ".scope"):
-				h.scope = part
-			}
-		}
-		break
+	return strings.Join(n, ", ")
+}
+
+// obtainALPN: TLS-ALPN-01 on port 443, freeing 443 the same way (stop and
+// always start again) when another program holds it.
+func obtainALPN(dataDir, domain, email, why string, logf func(string, ...any)) (string, string, string, error) {
+	s := scanPort(acmeTLSPort)
+	if s.free {
+		logf("%s: using TLS-ALPN-01 on port 443 instead", why)
+		cf, kf, err := acmeIssue(dataDir, domain, email, "tls-alpn-01", "", logf)
+		return cf, kf, "tls-alpn-01", err
 	}
-	if strings.Contains(h.unit, "@") || strings.HasPrefix(h.unit, "user@") {
-		h.unit = "" // user sessions are not stopped
+	logf("Port 443 is used by %s", s.describe())
+	if r := unstoppableReason(s.targets, selfRelease != nil); r != "" {
+		return "", "", "", fmt.Errorf("%s, and port 443 is also busy (%s) so TLS-ALPN-01 cannot be used either; stop that program for a minute or point the domain at nginx", why, r)
 	}
-	return h
+	logf("%s: using TLS-ALPN-01 on port 443 (freed for the check)", why)
+	restore, err := freePortFor(s, logf)
+	if err != nil {
+		return "", "", "", fmt.Errorf("%s, and port 443 is also busy: %v", why, err)
+	}
+	defer restore()
+	cf, kf, err := acmeIssueTimeout(dataDir, domain, email, "tls-alpn-01", "", 2*time.Minute, logf)
+	if err == nil {
+		logf("Certificate OK (TLS-ALPN-01)")
+	}
+	return cf, kf, "tls-alpn-01 (" + stoppedNames(s.targets) + " stopped for the check)", err
 }
 
 // ---------- nginx webroot ----------
@@ -524,7 +458,13 @@ func openFirewall(p int, logf func(string, ...any)) func() {
 // "http-01" (SixRay listens on :80), "webroot" (files under root) or
 // "tls-alpn-01" (SixRay listens on :443).
 func acmeIssue(dataDir, domain, email, method, root string, logf func(string, ...any)) (string, string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	return acmeIssueTimeout(dataDir, domain, email, method, root, 4*time.Minute, logf)
+}
+
+// acmeIssueTimeout is acmeIssue with a shorter limit, used while another
+// program is stopped so its downtime stays short.
+func acmeIssueTimeout(dataDir, domain, email, method, root string, limit time.Duration, logf func(string, ...any)) (string, string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	accKey, err := loadOrCreateKey(filepath.Join(dataDir, "acme-account.key"))
 	if err != nil {

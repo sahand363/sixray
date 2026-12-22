@@ -85,4 +85,27 @@ func TestACMEWithPebble(t *testing.T) {
 		t.Fatalf("want a clear error, got %v", err)
 	}
 	t.Log(err)
+
+	// 4) HTTP port held by SixRay's own panel: it releases its listener,
+	//    HTTP-01 runs, the panel listens again (v0.2.1)
+	busy.Close()
+	panel, err := newReleasableListener(httpPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	psrv := &http.Server{Handler: http.NotFoundHandler()}
+	go panel.serve(psrv.Serve)
+	defer psrv.Close()
+	oldRel, oldPort := selfRelease, selfPanelPort
+	defer func() { selfRelease, selfPanelPort = oldRel, oldPort }()
+	installPanelRelease(panel)
+	lg.Reset()
+	_, _, method, err = ObtainCertMethod(data, "self.example.test", "", logf)
+	t.Log(lg.String())
+	if err != nil || !strings.HasPrefix(method, "http-01 (SixRay panel listener") {
+		t.Fatalf("self release: %v (%s)", err, method)
+	}
+	if tcpFree(httpPort) {
+		t.Fatal("panel did not take its port back")
+	}
 }

@@ -17,7 +17,7 @@ import (
 	"golang.org/x/term"
 )
 
-var version = "0.2.0"
+var version = "0.2.1"
 
 func dataDir() string {
 	if d := os.Getenv("SIXRAY_DIR"); d != "" {
@@ -134,10 +134,13 @@ func serve(dir string) {
 	}
 	go app.statsLoop()
 	go app.pollLoop()
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", app.cfg.Port)) // IPv4 + IPv6
+	// IPv4 + IPv6; the panel can release it for a Let's Encrypt check on
+	// its own port (since 0.2.1)
+	ln, err := newReleasableListener(app.cfg.Port)
 	if err != nil {
 		log.Fatal(err)
 	}
+	installPanelRelease(ln)
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second}
 	cfg := app.cfg
 	if cfg.CertFile != "" && cfg.KeyFile != "" {
@@ -151,16 +154,18 @@ func serve(dir string) {
 			go app.certSyncLoop()
 			srv.Handler = app.Routes()
 			log.Printf("SixRay %s on %s", version, app.panelURL())
-			log.Fatal(srv.ServeTLS(ln, "", ""))
+			log.Fatal(ln.serve(func(l net.Listener) error { return srv.ServeTLS(l, "", "") }))
 		}
 		log.Printf("certificate %s not found, serving plain HTTP", cfg.CertFile)
 	}
 	srv.Handler = app.Routes()
 	log.Printf("SixRay %s on %s", version, app.panelURL())
-	log.Fatal(srv.Serve(ln))
+	log.Fatal(ln.serve(srv.Serve))
 }
 
-// renewLoop renews a certificate SixRay issued itself, 30 days before expiry.
+// renewLoop renews a certificate SixRay issued itself, 30 days before
+// expiry, with the same steps as the menu (port 80 holder stopped and
+// always started again); after a failure it tries again in 6 hours.
 func (a *App) renewLoop() {
 	for {
 		time.Sleep(time.Minute)
