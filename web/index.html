@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f2">
+<title>SixRay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" class="login hidden">
+  <form id="loginForm" class="card login-card">
+    <div class="brand"><span class="dot"></span>SixRay</div>
+    <p class="muted" data-t="loginHint"></p>
+    <label><span data-t="user"></span><input name="user" autocomplete="username" required></label>
+    <label><span data-t="pass"></span><input name="pass" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary wide" data-t="signIn"></button>
+    <p id="loginErr" class="err"></p>
+    <button type="button" class="btn ghost small langBtn">فارسی</button>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="brand"><span class="dot" id="coreDot"></span>SixRay <span id="panelVer" class="ver"></span></div>
+    <nav id="tabs">
+      <button data-view="dash" data-t="dash"></button>
+      <button data-view="nodes" data-t="nodes"></button>
+      <button data-view="inbounds" data-t="inbounds"></button>
+      <button data-view="clients" data-t="clients"></button>
+    </nav>
+    <div class="top-actions">
+      <button class="btn ghost small langBtn">فارسی</button>
+      <button id="logoutBtn" class="btn ghost small" data-t="logout"></button>
+    </div>
+  </header>
+
+  <main>
+    <section id="view-dash" class="view">
+      <div id="applyErr" class="card warnbox hidden"></div>
+      <div class="grid">
+        <div class="card stat"><div class="label" data-t="xray"></div><div class="big"><span class="dot" id="sDot"></span> <span id="sStatus">—</span></div><div id="sVersion" class="muted"></div></div>
+        <div class="card stat"><div class="label" data-t="panel"></div><div id="sPanel" class="big">—</div><div id="sIPv6" class="muted mono"></div></div>
+        <div class="card stat"><div class="label" data-t="nodes"></div><div id="sNodes" class="big">—</div><div class="muted" data-t="onlineTotal"></div></div>
+        <div class="card stat"><div class="label" data-t="clients"></div><div id="sClients" class="big">—</div><div id="sTraffic" class="muted"></div></div>
+      </div>
+      <div class="card subbar">
+        <div><div class="label" data-t="allSub"></div><div id="allSubUrl" class="mono sub-url"></div></div>
+        <div class="actions">
+          <button id="allSubCopy" class="btn small primary" data-t="copy"></button>
+          <button id="allSubQr" class="btn small">QR</button>
+          <button id="allSubReset" class="btn small ghost" data-t="newLink"></button>
+        </div>
+      </div>
+      <div class="card">
+        <h3 data-t="topo"></h3>
+        <p class="muted" data-t="topoText"></p>
+      </div>
+      <div class="card">
+        <div class="row-between">
+          <div><h3 data-t="coreTitle"></h3><p class="muted" data-t="coreHint"></p></div>
+          <div class="actions">
+            <input id="verInput" class="small-input" placeholder="latest">
+            <button id="coreUpdBtn" class="btn primary" data-t="updateCore"></button>
+            <button id="coreRestartBtn" class="btn" data-t="restart"></button>
+          </div>
+        </div>
+        <pre id="jobLog" class="log hidden"></pre>
+      </div>
+    </section>
+
+    <section id="view-nodes" class="view hidden">
+      <div class="row-between head">
+        <div><h2 data-t="nodes"></h2><p class="muted" data-t="nodesHint"></p></div>
+        <div class="actions"><button id="addNodeBtn" class="btn primary" data-t="addNode"></button></div>
+      </div>
+      <div id="nodeList" class="stack"></div>
+    </section>
+
+    <section id="view-inbounds" class="view hidden">
+      <div class="row-between head">
+        <div><h2 data-t="inbounds"></h2><p class="muted" data-t="inboundsHint"></p></div>
+        <div class="actions"><button id="addInboundBtn" class="btn primary" data-t="quick"></button></div>
+      </div>
+      <div id="inboundList" class="stack"></div>
+    </section>
+
+    <section id="view-clients" class="view hidden">
+      <div class="row-between head">
+        <h2 data-t="clients"></h2>
+        <div class="actions"><button id="addClientBtn" class="btn primary" data-t="addClient"></button></div>
+      </div>
+      <div class="card"><div id="clientList" class="clients" style="margin-top:0;border-top:0"></div></div>
+    </section>
+  </main>
+</div>
+
+<div id="modal" class="modal hidden"><div id="modalCard" class="card modal-card"></div></div>
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>

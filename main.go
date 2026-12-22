@@ -1,0 +1,180 @@
+package main
+
+// SixRay: a small panel for  client → Iran (IPv4+IPv6) → IPv6 → foreign
+// node (IPv6 only) → IPv6 direct / IPv4 via Cloudflare WARP → internet.
+
+import (
+	"crypto/tls"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"strconv"
+	"time"
+
+	"golang.org/x/term"
+)
+
+var version = "0.1.0"
+
+func dataDir() string {
+	if d := os.Getenv("SIXRAY_DIR"); d != "" {
+		return d
+	}
+	return "/etc/sixray"
+}
+
+func main() {
+	dir := dataDir()
+	cmd := ""
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	switch cmd {
+	case "serve":
+		serve(dir)
+	case "init":
+		initDefaults(dir, true)
+	case "", "menu":
+		if cmd == "" && !term.IsTerminal(int(os.Stdin.Fd())) {
+			fmt.Println("usage: sixray [menu|serve|init|node|update|update-xray|port-free|uninstall|version]")
+			return
+		}
+		runMenu(dir)
+	case "node":
+		nodeMain(os.Args[2:])
+	case "update":
+		if err := selfUpdate(); err != nil {
+			fmt.Println("Update failed:", err)
+			os.Exit(1)
+		}
+	case "update-xray", "install-xray":
+		v := ""
+		if len(os.Args) > 2 {
+			v = os.Args[2]
+		}
+		if err := runCoreInstall(v, os.Stdout); err != nil {
+			fmt.Println("Xray install failed:", err)
+			os.Exit(1)
+		}
+	case "port-free":
+		if len(os.Args) < 3 {
+			fmt.Println("usage: sixray port-free PORT")
+			os.Exit(2)
+		}
+		p, _ := strconv.Atoi(os.Args[2])
+		if portFree(p) {
+			fmt.Println("free")
+			return
+		}
+		fmt.Println("busy")
+		os.Exit(1)
+	case "gen-config":
+		st, err := OpenStore(dir)
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		s, _ := st.Get()
+		os.Stdout.Write(mustJSON(BuildIranConfig(s)))
+		fmt.Println()
+	case "uninstall":
+		uninstall(dir)
+	case "version", "-v", "--version":
+		fmt.Println("SixRay", version)
+	default:
+		fmt.Println("usage: sixray [menu|serve|init|node|update|update-xray|port-free|uninstall|version]")
+		os.Exit(2)
+	}
+}
+
+func serve(dir string) {
+	app, err := NewApp(dir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if app.cfg.User == "" || app.cfg.Port == 0 {
+		log.Fatal("not initialised yet: run `sixray init`")
+	}
+	if st, _ := app.store.Get(); len(st.Inbounds) > 0 || len(st.Nodes) > 0 {
+		go func() {
+			if err := app.applyIran(); err != nil {
+				log.Printf("xray config: %v", err)
+			}
+		}()
+	}
+	go app.statsLoop()
+	go app.pollLoop()
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", app.cfg.Port)) // IPv4 + IPv6
+	if err != nil {
+		log.Fatal(err)
+	}
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second}
+	cfg := app.cfg
+	if cfg.CertFile != "" && cfg.KeyFile != "" {
+		if _, err := os.Stat(cfg.CertFile); err == nil {
+			r := &certReloader{certFile: cfg.CertFile, keyFile: cfg.KeyFile}
+			srv.TLSConfig = &tls.Config{GetCertificate: r.Get, MinVersion: tls.VersionTLS12}
+			app.tls = true
+			if cfg.Managed && cfg.Domain != "" {
+				go app.renewLoop()
+			}
+			go app.certSyncLoop()
+			srv.Handler = app.Routes()
+			log.Printf("SixRay %s on %s", version, app.panelURL())
+			log.Fatal(srv.ServeTLS(ln, "", ""))
+		}
+		log.Printf("certificate %s not found, serving plain HTTP", cfg.CertFile)
+	}
+	srv.Handler = app.Routes()
+	log.Printf("SixRay %s on %s", version, app.panelURL())
+	log.Fatal(srv.Serve(ln))
+}
+
+// renewLoop renews a certificate SixRay issued itself, 30 days before expiry.
+func (a *App) renewLoop() {
+	for {
+		time.Sleep(time.Minute)
+		if exp, _, err := certExpiry(a.cfg.CertFile); err == nil && time.Until(exp) < 30*24*time.Hour {
+			if _, _, err := ObtainCert(a.dir, a.cfg.Domain, a.cfg.AcmeEmail, log.Printf); err != nil {
+				log.Printf("certificate renewal failed: %v", err)
+			}
+		}
+		time.Sleep(12 * time.Hour)
+	}
+}
+
+// certSyncLoop keeps the copy xray reads (/etc/sixray/certs/<domain>) in
+// step with the panel's certificate (e.g. after certbot renews it).
+func (a *App) certSyncLoop() {
+	for {
+		time.Sleep(2 * time.Minute)
+		st, err := a.store.Get()
+		if err != nil {
+			continue
+		}
+		uses := false
+		for _, ib := range st.Inbounds {
+			if ib.Security == "tls" {
+				uses = true
+			}
+		}
+		if !uses || a.cfg.Domain == "" {
+			time.Sleep(time.Hour)
+			continue
+		}
+		cf, _, _ := shareCert(a.dir, a.cfg.Domain, a.cfg.CertFile, a.cfg.KeyFile)
+		if cf != "" && cf != a.cfg.CertFile {
+			old, _ := os.ReadFile(cf + ".loaded")
+			cur, _ := os.ReadFile(cf)
+			if string(old) != string(cur) {
+				_ = os.WriteFile(cf+".loaded", cur, 0o600)
+				if len(old) > 0 {
+					_ = restartAndCheck("xray")
+				}
+			}
+		}
+		time.Sleep(6 * time.Hour)
+	}
+}
