@@ -32,6 +32,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -55,18 +56,28 @@ type LinkConfig struct {
 	Dest        string `json:"dest"`
 	XHTTPPath   string `json:"xhttpPath"`
 	IPv4Block   *bool  `json:"ipv4Block,omitempty"`
+	// since 0.2.0: extra link users, one per egress path ("v6", "cf-DE"),
+	// and the Psiphon countries to run
+	Paths     []LinkPath `json:"paths,omitempty"`
+	Countries []string   `json:"countries,omitempty"`
+}
+
+type LinkPath struct {
+	Name string `json:"name"` // v6 | cf-XX
+	UUID string `json:"uuid"`
 }
 
 type NodeConf struct {
-	Token     string       `json:"token"`
-	APIPort   int          `json:"apiPort"`
-	LinkPort  int          `json:"linkPort"`
-	ProbePort int          `json:"probePort"` // local socks used to check WARP
-	CertFP    string       `json:"certFp"`
-	Link      *LinkConfig  `json:"link,omitempty"`
-	Warp      *WarpAccount `json:"warp,omitempty"`
-	IPv4Block bool         `json:"ipv4Block"`
-	XrayBin   string       `json:"xrayBin"`
+	Token     string               `json:"token"`
+	APIPort   int                  `json:"apiPort"`
+	LinkPort  int                  `json:"linkPort"`
+	ProbePort int                  `json:"probePort"` // local socks used to check WARP
+	CertFP    string               `json:"certFp"`
+	Link      *LinkConfig          `json:"link,omitempty"`
+	Warp      *WarpAccount         `json:"warp,omitempty"`
+	IPv4Block bool                 `json:"ipv4Block"`
+	XrayBin   string               `json:"xrayBin"`
+	Cfon      map[string]*CfonInst `json:"cfon,omitempty"` // Psiphon exits: country -> local SOCKS port
 }
 
 func nodePath(f string) string {
@@ -102,8 +113,19 @@ func (c *NodeConf) xray() string {
 
 func BuildNodeConfig(c *NodeConf) M {
 	inbounds := []M{}
+	paths := map[string]bool{}
 	if l := c.Link; l != nil && l.UUID != "" {
-		user := M{"id": l.UUID, "email": "iran"}
+		users := []M{{"id": l.UUID, "email": "iran"}}
+		for _, p := range l.Paths {
+			if p.UUID == "" || p.UUID == l.UUID || paths[p.Name] {
+				continue
+			}
+			if p.Name != pathV6 && !strings.HasPrefix(p.Name, cfonPrefix) {
+				continue
+			}
+			paths[p.Name] = true
+			users = append(users, M{"id": p.UUID, "email": p.Name})
+		}
 		ss := M{"security": "reality", "realitySettings": M{
 			"show": false, "target": orDefault(l.Dest, l.SNI+":443"), "xver": 0,
 			"serverNames": []string{l.SNI}, "privateKey": l.RealityPriv, "shortIds": []string{l.ShortID},
@@ -113,10 +135,12 @@ func BuildNodeConfig(c *NodeConf) M {
 			ss["xhttpSettings"] = M{"path": l.XHTTPPath, "mode": "auto"}
 		} else {
 			ss["network"] = "tcp"
-			user["flow"] = "xtls-rprx-vision"
+			for _, u := range users {
+				u["flow"] = "xtls-rprx-vision"
+			}
 		}
 		inbounds = append(inbounds, M{"tag": "link", "listen": "::", "port": c.LinkPort, "protocol": "vless",
-			"settings": M{"clients": []M{user}, "decryption": "none"}, "streamSettings": ss,
+			"settings": M{"clients": users, "decryption": "none"}, "streamSettings": ss,
 			"sniffing": M{"enabled": true, "destOverride": []string{"http", "tls", "quic"}, "routeOnly": true}})
 	}
 	if c.ProbePort > 0 {
@@ -128,18 +152,52 @@ func BuildNodeConfig(c *NodeConf) M {
 		{"tag": "direct", "protocol": "freedom", "settings": M{},
 			"streamSettings": M{"sockopt": M{"domainStrategy": "ForceIPv6"}}},
 	}
-	rules := []M{
-		{"type": "field", "outboundTag": "block", "ip": []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "fc00::/7", "fe80::/10", "::1/128"}},
-		// names are resolved (A + AAAA) through IPv6 DNS; anything with an IPv6 address goes direct
-		{"type": "field", "outboundTag": "direct", "ip": []string{"::/0"}},
-	}
+	rest := "block"
 	if c.Warp != nil {
 		outbounds = append(outbounds, warpOutbound(c.Warp))
-		// everything else (IPv4 literals, names with no AAAA): WARP
-		rules = append(rules, M{"type": "field", "outboundTag": "warp", "network": "tcp,udp"})
-	} else {
-		rules = append(rules, M{"type": "field", "outboundTag": "block", "network": "tcp,udp"})
+		rest = "warp"
 	}
+	rules := []M{}
+	// Psiphon countries: everything TCP of that path goes to its warp-plus
+	// SOCKS port (names stay names, Psiphon resolves them in the country).
+	// Psiphon carries no UDP: QUIC (udp/443) is refused so apps fall back
+	// to TCP at once, other UDP (DNS, games) leaves through plain WARP.
+	ccs := []string{}
+	for name := range paths {
+		if cc, ok := strings.CutPrefix(name, cfonPrefix); ok {
+			ccs = append(ccs, cc)
+		}
+	}
+	sort.Strings(ccs)
+	for _, cc := range ccs {
+		user := []string{cfonPrefix + cc}
+		in := c.Cfon[cc]
+		if in == nil || in.Port == 0 {
+			rules = append(rules, M{"type": "field", "user": user, "outboundTag": "block"})
+			continue
+		}
+		tag := "cfon-" + cc
+		outbounds = append(outbounds, M{"tag": tag, "protocol": "socks",
+			"settings": M{"servers": []M{{"address": "127.0.0.1", "port": in.Port}}}})
+		rules = append(rules,
+			M{"type": "field", "user": user, "network": "tcp", "outboundTag": tag},
+			M{"type": "field", "user": user, "network": "udp", "port": "443", "outboundTag": "block"},
+			M{"type": "field", "user": user, "outboundTag": rest})
+	}
+	rules = append(rules, M{"type": "field", "outboundTag": "block", "ip": []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "fc00::/7", "fe80::/10", "::1/128"}})
+	if paths[pathV6] {
+		// IPv6-only path: names with an AAAA record and IPv6 literals go
+		// direct, everything else (IPv4) is refused, no WARP
+		rules = append(rules,
+			M{"type": "field", "user": []string{pathV6}, "ip": []string{"::/0"}, "outboundTag": "direct"},
+			M{"type": "field", "user": []string{pathV6}, "outboundTag": "block"})
+	}
+	// WARP path (user "iran" and the probe): anything with an IPv6 address
+	// goes direct (names are resolved on demand, A + AAAA, through IPv6
+	// DNS), everything else (IPv4 literals, names with no AAAA) via WARP
+	rules = append(rules,
+		M{"type": "field", "outboundTag": "direct", "ip": []string{"::/0"}},
+		M{"type": "field", "outboundTag": rest, "network": "tcp,udp"})
 	outbounds = append(outbounds, M{"tag": "block", "protocol": "blackhole"})
 	return M{
 		"log": M{"loglevel": "warning"},
@@ -149,7 +207,10 @@ func BuildNodeConfig(c *NodeConf) M {
 		},
 		"inbounds":  inbounds,
 		"outbounds": outbounds,
-		"routing":   M{"domainStrategy": "IPIfNonMatch", "rules": rules},
+		// IPOnDemand: a rule with an IP condition resolves the name first, so
+		// "has an IPv6 address -> direct" really applies to names (with
+		// IPIfNonMatch, 0.1.x sent every name to WARP via the catch-all rule)
+		"routing": M{"domainStrategy": "IPOnDemand", "rules": rules},
 	}
 }
 
@@ -203,6 +264,10 @@ type nodeAgent struct {
 	warpAt int64
 	warpEr string
 	xrayEr string
+	cfon   map[string]CfonStatus
+	cfFail map[string]int // failed probes in a row, per country
+	wpSHA  string
+	wpMod  time.Time
 }
 
 func probeClient(port int) *http.Client {
@@ -210,26 +275,33 @@ func probeClient(port int) *http.Client {
 	return &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
 }
 
-// cfTrace fetches a Cloudflare trace page and returns ip and warp fields.
-func cfTrace(c *http.Client, u string) (ip, warp string, err error) {
+// cfTraceFields fetches a Cloudflare trace page and returns its key=value fields.
+func cfTraceFields(c *http.Client, u string) (map[string]string, error) {
 	resp, err := c.Get(u)
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+	f := map[string]string{}
 	for _, l := range strings.Split(string(b), "\n") {
-		if v, ok := strings.CutPrefix(l, "ip="); ok {
-			ip = strings.TrimSpace(v)
-		}
-		if v, ok := strings.CutPrefix(l, "warp="); ok {
-			warp = strings.TrimSpace(v)
+		if k, v, ok := strings.Cut(l, "="); ok {
+			f[strings.TrimSpace(k)] = strings.TrimSpace(v)
 		}
 	}
-	if ip == "" {
-		return "", "", fmt.Errorf("unexpected answer (%s)", resp.Status)
+	if f["ip"] == "" {
+		return nil, fmt.Errorf("unexpected answer (%s)", resp.Status)
 	}
-	return ip, warp, nil
+	return f, nil
+}
+
+// cfTrace fetches a Cloudflare trace page and returns ip and warp fields.
+func cfTrace(c *http.Client, u string) (ip, warp string, err error) {
+	f, err := cfTraceFields(c, u)
+	if err != nil {
+		return "", "", err
+	}
+	return f["ip"], f["warp"], nil
 }
 
 func (a *nodeAgent) probeWarp() {
@@ -275,7 +347,22 @@ func (a *nodeAgent) status() AgentStatus {
 	s := AgentStatus{Version: version, Arch: runtime.GOARCH, WarpReg: c.Warp != nil, WarpOK: a.warpOK,
 		WarpIP: a.warpIP, WarpChecked: a.warpAt, WarpError: a.warpEr, IPv4Block: c.IPv4Block,
 		Configured: c.Link != nil, XrayError: a.xrayEr}
+	if len(c.Cfon) > 0 {
+		s.Cfon = map[string]CfonStatus{}
+		for cc, in := range c.Cfon {
+			cs := a.cfon[cc]
+			cs.Port = in.Port
+			s.Cfon[cc] = cs
+		}
+	}
+	if c.Link != nil {
+		s.Paths = []string{"warp"}
+		for _, p := range c.Link.Paths {
+			s.Paths = append(s.Paths, p.Name)
+		}
+	}
 	a.mu.Unlock()
+	s.WarpPlus = a.warpPlusSHA()
 	s.IPv6 = globalIPv6()
 	s.HasIPv4 = hostHasIPv4()
 	if os.Getenv("SIXRAY_NODE_DIR") == "" {
@@ -295,6 +382,21 @@ func (a *nodeAgent) status() AgentStatus {
 		}
 	}
 	return s
+}
+
+// warpPlusSHA is the sha256 of the warp-plus binary here (cached by mtime).
+func (a *nodeAgent) warpPlusSHA() string {
+	fi, err := os.Stat(warpPlusBin())
+	if err != nil {
+		return ""
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.wpSHA == "" || !fi.ModTime().Equal(a.wpMod) {
+		a.wpSHA, _ = fileSHA(warpPlusBin())
+		a.wpMod = fi.ModTime()
+	}
+	return a.wpSHA
 }
 
 // reload picks up changes made on the node itself (e.g. `sixray node ipv4-block`).
@@ -370,7 +472,10 @@ func (a *nodeAgent) routes() http.Handler {
 			c.IPv4Block = *l.IPv4Block
 		}
 		l.IPv4Block = nil
+		l.Countries = normCountries(l.Countries)
 		c.Link = &l
+		c.Cfon = copyCfon(c.Cfon) // do not change the running config's map
+		removed := cfonAllocate(&c, l.Countries)
 		if c.Warp == nil {
 			if acc, err := RegisterWarp(); err == nil {
 				c.Warp = acc
@@ -390,7 +495,58 @@ func (a *nodeAgent) routes() http.Handler {
 		a.conf, a.xrayEr = &c, ""
 		a.mu.Unlock()
 		go func() { time.Sleep(2 * time.Second); a.probeWarp() }()
+		go a.cfonReconcile(removed)
 		writeJSON(w, a.status())
+	}))
+	mux.HandleFunc("POST /v1/warpplus", a.auth(func(w http.ResponseWriter, r *http.Request) {
+		// warp-plus binary for this node, downloaded and sent by the Iran panel
+		want := r.Header.Get("X-Sha256")
+		b, err := io.ReadAll(io.LimitReader(r.Body, 100<<20))
+		if err != nil {
+			jsonErr(w, 400, err.Error())
+			return
+		}
+		sum := sha256.Sum256(b)
+		if want == "" || hex.EncodeToString(sum[:]) != want {
+			jsonErr(w, 400, "checksum mismatch")
+			return
+		}
+		_ = os.MkdirAll(filepath.Dir(warpPlusBin()), 0o755)
+		if err := writeAtomic(warpPlusBin()+".new", b, 0o755); err != nil {
+			jsonErr(w, 500, err.Error())
+			return
+		}
+		if out, err := run(15*time.Second, warpPlusBin()+".new", "version"); err != nil {
+			os.Remove(warpPlusBin() + ".new")
+			jsonErr(w, 500, "warp-plus does not run here: "+lastLines(out, 2))
+			return
+		}
+		if err := os.Rename(warpPlusBin()+".new", warpPlusBin()); err != nil {
+			jsonErr(w, 500, err.Error())
+			return
+		}
+		a.mu.Lock()
+		running := len(a.conf.Cfon) > 0
+		a.mu.Unlock()
+		if running && os.Getenv("SIXRAY_NODE_DIR") == "" {
+			// restart the instances on the new binary
+			out, _ := run(10*time.Second, "systemctl", "list-units", "--plain", "--no-legend", cfonUnitPrefix+"*")
+			for _, l := range strings.Split(out, "\n") {
+				if f := strings.Fields(l); len(f) > 0 {
+					svc("restart", f[0])
+				}
+			}
+		}
+		go a.cfonReconcile(nil)
+		writeJSON(w, a.status())
+	}))
+	mux.HandleFunc("POST /v1/cfon/test", a.auth(func(w http.ResponseWriter, r *http.Request) {
+		cc := strings.ToUpper(r.URL.Query().Get("cc"))
+		if !validCountry(cc) {
+			jsonErr(w, 400, "bad country")
+			return
+		}
+		writeJSON(w, a.cfonTest(cc))
 	}))
 	mux.HandleFunc("POST /v1/ipv4block", a.auth(func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -471,7 +627,7 @@ func nodeServe() {
 	if _, err := ensureAgentCert(); err != nil {
 		log.Fatal(err)
 	}
-	a := &nodeAgent{conf: c}
+	a := &nodeAgent{conf: c, cfon: map[string]CfonStatus{}}
 	if c.IPv4Block {
 		_ = setIPv4Block(true) // make sure the rules are there
 	}
@@ -482,15 +638,21 @@ func nodeServe() {
 				_ = saveNodeConf(c)
 			}
 		}
+		// 0.1.x had no country list; ports for countries are kept in node.json
+		removed := cfonAllocate(c, cfonWanted(c))
+		_ = saveNodeConf(c)
 		if err := applyNodeXray(c); err != nil {
 			a.xrayEr = err.Error()
 			log.Printf("xray config: %v", err)
 		}
+		go a.cfonReconcile(removed)
 	}
 	go func() {
 		for {
 			time.Sleep(15 * time.Second)
 			a.probeWarp()
+			a.cfonProbeAll()
+			a.cfonWatchdog()
 			a.mu.Lock()
 			needWarp := a.conf.Warp == nil && a.conf.Link != nil
 			a.mu.Unlock()
@@ -613,11 +775,15 @@ func nodeInstall(args []string) {
 	if old != nil {
 		c.Warp, c.Link, c.IPv4Block = old.Warp, old.Link, old.IPv4Block
 		c.APIPort, c.LinkPort, c.ProbePort = old.APIPort, old.LinkPort, old.ProbePort
+		c.Cfon = old.Cfon
 	}
 	// stop our own services first so their ports count as free again
 	svc("stop", nodeUnit)
 	svc("stop", nodeXrayUnit)
 	avoid := map[int]bool{}
+	for _, in := range c.Cfon {
+		avoid[in.Port] = true
+	}
 	pick := func(want, cur int) int {
 		for _, p := range []int{want, cur} {
 			if p > 0 && !avoid[p] && portFree(p) {
@@ -697,6 +863,13 @@ func nodeUninstall(args []string) {
 		}
 	}
 	_ = setIPv4Block(false)
+	if c, err := loadNodeConf(); err == nil {
+		for cc := range c.Cfon {
+			svc("disable", "--now", cfonUnitPrefix+cc+".service")
+		}
+	}
+	os.Remove("/etc/systemd/system/" + cfonUnitFile)
+	os.RemoveAll(filepath.Dir(nodeWarpPlusPath))
 	for _, u := range []string{nodeXrayUnit, nodeUnit} {
 		svc("disable", "--now", u)
 		os.Remove("/etc/systemd/system/" + u + ".service")
@@ -728,8 +901,9 @@ func nodeMain(args []string) {
 			fmt.Println("node not installed:", err)
 			os.Exit(1)
 		}
-		a := &nodeAgent{conf: c}
+		a := &nodeAgent{conf: c, cfon: map[string]CfonStatus{}}
 		a.probeWarp()
+		a.cfonProbeAll()
 		b, _ := json.MarshalIndent(a.status(), "", "  ")
 		fmt.Println(string(b))
 	case "config":

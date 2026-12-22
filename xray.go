@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -55,34 +56,76 @@ type M = map[string]any
 
 const iranXrayHeader = "sixray"
 
+// countriesFor lists the Psiphon countries an inbound gets extra client
+// copies for: it must exit through a ready node with WARP egress.
+func countriesFor(st *State, ib *Inbound) []string {
+	if ib.Exit == "" || ib.Egress == egressV6 {
+		return nil
+	}
+	n := st.Node(ib.Exit)
+	if n == nil || !nodeLinkReady(n) {
+		return nil
+	}
+	// only countries the node has confirmed (its agent knows the path), so
+	// no link is handed out before the node can carry it
+	out := []string{}
+	for _, cc := range normCountries(n.Countries) {
+		if n.Agent != nil && slices.Contains(n.Agent.Paths, cfonPrefix+cc) {
+			out = append(out, cc)
+		}
+	}
+	return out
+}
+
+// clientIdentity is one Xray user of a client in an inbound: the client
+// itself (cc == "") or its copy for one Psiphon country.
+func clientUser(ib *Inbound, c *Client, cc string) M {
+	email, id, pw := c.Name, c.UUID, c.Password
+	if cc != "" {
+		email = countryEmail(c.Name, cc)
+		id = derivedUUID(c.UUID, cfonPrefix+cc)
+		pw = derivedPass(c.Password, cfonPrefix+cc)
+	}
+	switch ib.Protocol {
+	case "vless":
+		u := M{"id": id, "email": email, "level": 0}
+		if ib.Network == "tcp" && (ib.Security == "reality" || ib.Security == "tls") {
+			u["flow"] = "xtls-rprx-vision"
+		}
+		return u
+	case "vmess":
+		return M{"id": id, "email": email, "level": 0}
+	case "trojan":
+		return M{"password": pw, "email": email, "level": 0}
+	case "shadowsocks":
+		return M{"password": pw, "method": orDefault(ib.SSMethod, "chacha20-ietf-poly1305"), "email": email, "level": 0}
+	}
+	return nil
+}
+
+func clientIn(c *Client, ibID string) bool {
+	for _, id := range c.Inbounds {
+		if id == ibID {
+			return true
+		}
+	}
+	return false
+}
+
 func clientsFor(st *State, ib *Inbound) []M {
 	out := []M{}
+	ccs := countriesFor(st, ib)
 	for _, c := range st.Clients {
-		if !c.Active() {
+		if !c.Active() || !clientIn(c, ib.ID) {
 			continue
 		}
-		in := false
-		for _, id := range c.Inbounds {
-			if id == ib.ID {
-				in = true
-			}
-		}
-		if !in {
-			continue
-		}
-		switch ib.Protocol {
-		case "vless":
-			u := M{"id": c.UUID, "email": c.Name, "level": 0}
-			if ib.Network == "tcp" && (ib.Security == "reality" || ib.Security == "tls") {
-				u["flow"] = "xtls-rprx-vision"
-			}
+		if u := clientUser(ib, c, ""); u != nil {
 			out = append(out, u)
-		case "vmess":
-			out = append(out, M{"id": c.UUID, "email": c.Name, "level": 0})
-		case "trojan":
-			out = append(out, M{"password": c.Password, "email": c.Name, "level": 0})
-		case "shadowsocks":
-			out = append(out, M{"password": c.Password, "method": orDefault(ib.SSMethod, "chacha20-ietf-poly1305"), "email": c.Name, "level": 0})
+		}
+		for _, cc := range ccs {
+			if u := clientUser(ib, c, cc); u != nil {
+				out = append(out, u)
+			}
 		}
 	}
 	return out
@@ -114,8 +157,26 @@ func streamFor(ib *Inbound) M {
 	return ss
 }
 
-func nodeOutbound(n *Node) M {
-	user := M{"id": n.LinkUUID, "encryption": "none"}
+// nodeOutboundTag: "node-<id>" is the WARP path (the node's original user,
+// unchanged since 0.1), "node-<id>-v6" IPv6 only, "node-<id>-cf-DE" a
+// Psiphon country. All share the node's one link port.
+func nodeOutboundTag(id, path string) string {
+	if path == "" {
+		return "node-" + id
+	}
+	return "node-" + id + "-" + path
+}
+
+// nodePathUUID is the link user on the node for an egress path.
+func nodePathUUID(n *Node, path string) string {
+	if path == "" {
+		return n.LinkUUID
+	}
+	return derivedUUID(n.LinkUUID, path)
+}
+
+func nodeOutbound(n *Node, path string) M {
+	user := M{"id": nodePathUUID(n, path), "encryption": "none"}
 	ss := M{"security": "reality",
 		"realitySettings": M{"serverName": n.SNI, "fingerprint": "chrome", "publicKey": n.RealityPub, "shortId": n.ShortID},
 		// the link to the node is IPv6 only, even when the name also has an A record
@@ -128,7 +189,7 @@ func nodeOutbound(n *Node) M {
 		ss["network"] = "tcp"
 		user["flow"] = "xtls-rprx-vision"
 	}
-	return M{"tag": "node-" + n.ID, "protocol": "vless",
+	return M{"tag": nodeOutboundTag(n.ID, path), "protocol": "vless",
 		"settings":       M{"vnext": []M{{"address": strings.Trim(n.IPv6, "[]"), "port": n.LinkPort, "users": []M{user}}}},
 		"streamSettings": ss}
 }
@@ -144,18 +205,48 @@ func BuildIranConfig(st *State) M {
 		{"tag": "direct", "protocol": "freedom", "settings": M{}},
 		{"tag": "block", "protocol": "blackhole"},
 	}
-	ready := map[string]bool{}
+	ready := map[string]*Node{}
 	for _, n := range st.Nodes {
-		if !nodeLinkReady(n) {
+		if nodeLinkReady(n) {
+			ready[n.ID] = n
+		}
+	}
+	// which extra egress paths each node needs
+	needV6 := map[string]bool{}
+	cfTags := map[string]map[string][]string{} // node -> country -> inbound tags
+	for _, ib := range st.Inbounds {
+		if !ib.Enabled || ready[ib.Exit] == nil {
 			continue
 		}
-		ready[n.ID] = true
-		outbounds = append(outbounds, nodeOutbound(n))
+		if ib.Egress == egressV6 {
+			needV6[ib.Exit] = true
+			continue
+		}
+		for _, cc := range countriesFor(st, ib) {
+			if cfTags[ib.Exit] == nil {
+				cfTags[ib.Exit] = map[string][]string{}
+			}
+			cfTags[ib.Exit][cc] = append(cfTags[ib.Exit][cc], ib.Tag)
+		}
+	}
+	for _, n := range st.Nodes {
+		if ready[n.ID] == nil {
+			continue
+		}
+		outbounds = append(outbounds, nodeOutbound(n, ""))
+		if needV6[n.ID] {
+			outbounds = append(outbounds, nodeOutbound(n, pathV6))
+		}
+		for _, cc := range normCountries(n.Countries) {
+			if len(cfTags[n.ID][cc]) > 0 { // only confirmed countries are in cfTags
+				outbounds = append(outbounds, nodeOutbound(n, cfonPrefix+cc))
+			}
+		}
 		if n.TestPort > 0 {
 			tag := "test-" + n.ID
 			inbounds = append(inbounds, M{"tag": tag, "listen": "127.0.0.1", "port": n.TestPort, "protocol": "socks",
 				"settings": M{"auth": "noauth", "udp": false}})
-			rules = append(rules, M{"type": "field", "inboundTag": []string{tag}, "outboundTag": "node-" + n.ID})
+			rules = append(rules, M{"type": "field", "inboundTag": []string{tag}, "outboundTag": nodeOutboundTag(n.ID, "")})
 		}
 	}
 	rules = append(rules, M{"type": "field", "outboundTag": "block",
@@ -177,11 +268,49 @@ func BuildIranConfig(st *State) M {
 			"settings": settings, "streamSettings": streamFor(ib),
 			"sniffing": M{"enabled": true, "destOverride": []string{"http", "tls", "quic"}, "routeOnly": true},
 		})
-		if ib.Exit != "" && ready[ib.Exit] {
-			byExit[ib.Exit] = append(byExit[ib.Exit], ib.Tag)
-		} else if ib.Exit != "" {
+		switch {
+		case ib.Exit != "" && ready[ib.Exit] != nil && ib.Egress == egressV6:
+			byExit[nodeOutboundTag(ib.Exit, pathV6)] = append(byExit[nodeOutboundTag(ib.Exit, pathV6)], ib.Tag)
+		case ib.Exit != "" && ready[ib.Exit] != nil:
+			byExit[nodeOutboundTag(ib.Exit, "")] = append(byExit[nodeOutboundTag(ib.Exit, "")], ib.Tag)
+		case ib.Exit != "":
 			// exit node not ready: block instead of silently leaking out of Iran directly
-			byExit["__block"] = append(byExit["__block"], ib.Tag)
+			byExit["block"] = append(byExit["block"], ib.Tag)
+		}
+	}
+	// country copies of the clients: routed by user (email "name~DE") and
+	// inbound, before the inbound's own exit rule
+	nodeIDs := make([]string, 0, len(cfTags))
+	for id := range cfTags {
+		nodeIDs = append(nodeIDs, id)
+	}
+	sort.Strings(nodeIDs)
+	for _, id := range nodeIDs {
+		ccs := make([]string, 0, len(cfTags[id]))
+		for cc := range cfTags[id] {
+			ccs = append(ccs, cc)
+		}
+		sort.Strings(ccs)
+		for _, cc := range ccs {
+			tags := cfTags[id][cc]
+			emails := []string{}
+			seen := map[string]bool{}
+			for _, c := range st.Clients {
+				if !c.Active() || seen[c.Name] {
+					continue
+				}
+				for _, t := range tags {
+					if ib := inboundByTag(st, t); ib != nil && clientIn(c, ib.ID) {
+						seen[c.Name] = true
+						emails = append(emails, countryEmail(c.Name, cc))
+						break
+					}
+				}
+			}
+			if len(emails) == 0 {
+				continue
+			}
+			rules = append(rules, M{"type": "field", "inboundTag": tags, "user": emails, "outboundTag": nodeOutboundTag(id, cfonPrefix+cc)})
 		}
 	}
 	keys := make([]string, 0, len(byExit))
@@ -189,17 +318,9 @@ func BuildIranConfig(st *State) M {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	// exit rules go before the private-IP rule would matter, but after test rules
-	exitRules := []M{}
 	for _, k := range keys {
-		out := "node-" + k
-		if k == "__block" {
-			out = "block"
-		}
-		exitRules = append(exitRules, M{"type": "field", "inboundTag": byExit[k], "outboundTag": out})
+		rules = append(rules, M{"type": "field", "inboundTag": byExit[k], "outboundTag": k})
 	}
-	// private ranges are blocked first for every client inbound, then exits apply
-	rules = append(rules, exitRules...)
 	cfg := M{
 		"log":   M{"loglevel": "warning"},
 		"api":   M{"tag": "api", "listen": fmt.Sprintf("127.0.0.1:%d", st.StatsPort), "services": []string{"StatsService"}},
@@ -214,6 +335,15 @@ func BuildIranConfig(st *State) M {
 		"routing":   M{"domainStrategy": "AsIs", "rules": rules},
 	}
 	return cfg
+}
+
+func inboundByTag(st *State, tag string) *Inbound {
+	for _, ib := range st.Inbounds {
+		if ib.Tag == tag {
+			return ib
+		}
+	}
+	return nil
 }
 
 // ---------- apply with test + rollback ----------

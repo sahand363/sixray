@@ -379,11 +379,95 @@ func agentCall(n *Node, method, path string, body io.Reader, hdr map[string]stri
 
 func linkConfigOf(n *Node) LinkConfig {
 	v4 := n.IPv4Block
-	return LinkConfig{Transport: n.Transport, LinkPort: n.LinkPort, UUID: n.LinkUUID, RealityPriv: n.RealityPriv,
+	l := LinkConfig{Transport: n.Transport, LinkPort: n.LinkPort, UUID: n.LinkUUID, RealityPriv: n.RealityPriv,
 		ShortID: n.ShortID, SNI: n.SNI, Dest: n.SNI + ":443", XHTTPPath: n.XHTTPPath, IPv4Block: &v4}
+	// 0.2.0: one extra link user per egress path. The IPv6-only path is
+	// always there (it costs nothing); a country path per ticked country.
+	// Agents older than 0.2.0 ignore these fields.
+	l.Paths = []LinkPath{{Name: pathV6, UUID: nodePathUUID(n, pathV6)}}
+	l.Countries = normCountries(n.Countries)
+	for _, cc := range l.Countries {
+		l.Paths = append(l.Paths, LinkPath{Name: cfonPrefix + cc, UUID: nodePathUUID(n, cfonPrefix+cc)})
+	}
+	return l
 }
 
+// versionLess compares dotted versions ("0.1.1" < "0.2.0"); "" is oldest.
+func versionLess(a, b string) bool {
+	pa := strings.Split(strings.TrimPrefix(a, "v"), ".")
+	pb := strings.Split(strings.TrimPrefix(b, "v"), ".")
+	for i := 0; i < len(pa) || i < len(pb); i++ {
+		var x, y int
+		if i < len(pa) {
+			x = atoi(pa[i])
+		}
+		if i < len(pb) {
+			y = atoi(pb[i])
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
+}
+
+// minPathAgent is the first agent version that knows egress paths
+// (IPv6-only inbounds, Psiphon countries).
+const minPathAgent = "0.2.0"
+
+// nodeUsesPaths: something on this node needs a 0.2.0 agent.
+func nodeUsesPaths(st *State, n *Node) bool {
+	if len(n.Countries) > 0 {
+		return true
+	}
+	for _, ib := range st.Inbounds {
+		if ib.Exit == n.ID && ib.Egress == egressV6 {
+			return true
+		}
+	}
+	return false
+}
+
+var pushMu sync.Map // node id -> *sync.Mutex
+
+func nodeLock(id string) func() {
+	m, _ := pushMu.LoadOrStore(id, &sync.Mutex{})
+	mu := m.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+// pushNode sends the node its link config. When the config needs a newer
+// agent (or warp-plus for countries), those are sent first.
 func (a *App) pushNode(id string) error {
+	defer nodeLock(id)()
+	st, _ := a.store.Get()
+	n := st.Node(id)
+	if n == nil {
+		return errors.New("no such node")
+	}
+	if nodeUsesPaths(st, n) {
+		var s AgentStatus
+		if err := agentCall(n, "GET", "/v1/status", nil, nil, &s, 20*time.Second); err != nil {
+			return err
+		}
+		if versionLess(s.Version, minPathAgent) {
+			a.nodeLog(id, "Agent v%s is older than %s: sending agent v%s first ...", s.Version, minPathAgent, version)
+			if err := a.updateNodeAgentWait(id); err != nil {
+				return fmt.Errorf("agent update: %v", err)
+			}
+		}
+		if len(n.Countries) > 0 {
+			if err := a.ensureWarpPlus(id); err != nil {
+				a.nodeLog(id, "warp-plus: %v", err)
+				return fmt.Errorf("warp-plus: %v", err)
+			}
+		}
+	}
+	return a.pushNodeConfig(id)
+}
+
+func (a *App) pushNodeConfig(id string) error {
 	st, _ := a.store.Get()
 	n := st.Node(id)
 	if n == nil {
@@ -396,6 +480,84 @@ func (a *App) pushNode(id string) error {
 	}
 	a.setNode(id, func(n *Node) { n.Agent, n.LastSeen = &s, time.Now().Unix() })
 	return nil
+}
+
+// ensureWarpPlus sends warp-plus (downloaded and checked here in Iran) to
+// the node unless it already has the same file.
+func (a *App) ensureWarpPlus(id string) error {
+	st, _ := a.store.Get()
+	n := st.Node(id)
+	if n == nil {
+		return errors.New("no such node")
+	}
+	var s AgentStatus
+	if err := agentCall(n, "GET", "/v1/status", nil, nil, &s, 20*time.Second); err != nil {
+		return err
+	}
+	arch := orDefault(s.Arch, n.Arch)
+	p, err := a.warpPlusArtifact(arch)
+	if err != nil {
+		return err
+	}
+	sum, err := fileSHA(p)
+	if err != nil {
+		return err
+	}
+	if s.WarpPlus == sum {
+		return nil
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return err
+	}
+	a.nodeLog(id, "Sending warp-plus %s (%s, %s) to the node ...", warpPlusVersion, arch, fmtBytes(int64(len(b))))
+	var ns AgentStatus
+	if err := agentCall(n, "POST", "/v1/warpplus", bytes.NewReader(b),
+		map[string]string{"X-Sha256": sum, "Content-Type": "application/octet-stream"}, &ns, 10*time.Minute); err != nil {
+		return err
+	}
+	a.setNode(id, func(n *Node) { n.Agent, n.LastSeen = &ns, time.Now().Unix() })
+	a.nodeLog(id, "warp-plus installed on the node.")
+	return nil
+}
+
+// updateNodeAgentWait sends this panel's sixray binary to the node and
+// waits until the agent is back with the new version.
+func (a *App) updateNodeAgentWait(id string) error {
+	if err := a.updateNodeAgent(id); err != nil {
+		return err
+	}
+	st, _ := a.store.Get()
+	n := st.Node(id)
+	if n == nil {
+		return errors.New("no such node")
+	}
+	var last error
+	for i := 0; i < 30; i++ {
+		time.Sleep(3 * time.Second)
+		var s AgentStatus
+		if last = agentCall(n, "GET", "/v1/status", nil, nil, &s, 10*time.Second); last == nil {
+			if s.Version == version {
+				a.setNode(id, func(n *Node) { n.Agent, n.LastSeen = &s, time.Now().Unix() })
+				a.nodeLog(id, "Agent updated to v%s.", version)
+				return nil
+			}
+			last = fmt.Errorf("agent still reports v%s", s.Version)
+		}
+	}
+	return fmt.Errorf("agent did not come back after the update: %v", last)
+}
+
+// updateAndRepush: the "Update agent" button. The config is sent again
+// afterwards so the new agent applies everything (paths, routing fix).
+func (a *App) updateAndRepush(id string) error {
+	unlock := nodeLock(id)
+	err := a.updateNodeAgentWait(id)
+	unlock()
+	if err != nil {
+		return err
+	}
+	return a.pushNode(id)
 }
 
 func (a *App) pollNode(id string) {

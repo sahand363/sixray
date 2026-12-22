@@ -1,0 +1,463 @@
+{
+  "api": {
+    "listen": "127.0.0.1:10085",
+    "services": [
+      "StatsService"
+    ],
+    "tag": "api"
+  },
+  "dns": {
+    "servers": [
+      "1.1.1.1",
+      "8.8.8.8",
+      "2606:4700:4700::1111"
+    ]
+  },
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "port": 15000,
+      "protocol": "socks",
+      "settings": {
+        "auth": "noauth",
+        "udp": false
+      },
+      "tag": "test-n1"
+    },
+    {
+      "listen": "127.0.0.1",
+      "port": 15001,
+      "protocol": "socks",
+      "settings": {
+        "auth": "noauth",
+        "udp": false
+      },
+      "tag": "test-n2"
+    },
+    {
+      "listen": "::",
+      "port": 40001,
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "email": "alice",
+            "flow": "xtls-rprx-vision",
+            "id": "d6abaf32-813b-4862-8c93-ae428db2051b",
+            "level": 0
+          }
+        ],
+        "decryption": "none"
+      },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "enabled": true,
+        "routeOnly": true
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "realitySettings": {
+          "privateKey": "YCOip24fSTY4t-Ah8D2_OkDiENeiQydqNucEE-XoIH4",
+          "serverNames": [
+            "www.microsoft.com"
+          ],
+          "shortIds": [
+            "",
+            "abcd1234"
+          ],
+          "show": false,
+          "target": "www.microsoft.com:443",
+          "xver": 0
+        },
+        "security": "reality"
+      },
+      "tag": "in-a"
+    },
+    {
+      "listen": "::",
+      "port": 40002,
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "email": "alice",
+            "id": "d6abaf32-813b-4862-8c93-ae428db2051b",
+            "level": 0
+          }
+        ],
+        "decryption": "none"
+      },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "enabled": true,
+        "routeOnly": true
+      },
+      "streamSettings": {
+        "network": "ws",
+        "security": "tls",
+        "tlsSettings": {
+          "certificates": [
+            {
+              "certificateFile": "/etc/sixray/certs/ex.com/fullchain.pem",
+              "keyFile": "/etc/sixray/certs/ex.com/privkey.pem"
+            }
+          ],
+          "minVersion": "1.2",
+          "serverName": "ex.com"
+        },
+        "wsSettings": {
+          "path": "/pb"
+        }
+      },
+      "tag": "in-b"
+    },
+    {
+      "listen": "::",
+      "port": 40003,
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "email": "alice",
+            "id": "d6abaf32-813b-4862-8c93-ae428db2051b",
+            "level": 0
+          }
+        ],
+        "decryption": "none"
+      },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "enabled": true,
+        "routeOnly": true
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "tls",
+        "tlsSettings": {
+          "certificates": [
+            {
+              "certificateFile": "/etc/sixray/certs/ex.com/fullchain.pem",
+              "keyFile": "/etc/sixray/certs/ex.com/privkey.pem"
+            }
+          ],
+          "minVersion": "1.2",
+          "serverName": "ex.com"
+        },
+        "xhttpSettings": {
+          "mode": "auto",
+          "path": "/pc"
+        }
+      },
+      "tag": "in-c"
+    },
+    {
+      "listen": "::",
+      "port": 40004,
+      "protocol": "trojan",
+      "settings": {
+        "clients": [
+          {
+            "email": "alice",
+            "level": 0,
+            "password": "2430546f17d10c00fcababf4"
+          }
+        ]
+      },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "enabled": true,
+        "routeOnly": true
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "security": "tls",
+        "tlsSettings": {
+          "alpn": [
+            "h2",
+            "http/1.1"
+          ],
+          "certificates": [
+            {
+              "certificateFile": "/etc/sixray/certs/ex.com/fullchain.pem",
+              "keyFile": "/etc/sixray/certs/ex.com/privkey.pem"
+            }
+          ],
+          "minVersion": "1.2",
+          "serverName": "ex.com"
+        }
+      },
+      "tag": "in-d"
+    },
+    {
+      "listen": "::",
+      "port": 40005,
+      "protocol": "vmess",
+      "settings": {
+        "clients": [
+          {
+            "email": "alice",
+            "id": "d6abaf32-813b-4862-8c93-ae428db2051b",
+            "level": 0
+          }
+        ]
+      },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "enabled": true,
+        "routeOnly": true
+      },
+      "streamSettings": {
+        "network": "ws",
+        "security": "none",
+        "wsSettings": {
+          "path": "/pe"
+        }
+      },
+      "tag": "in-e"
+    },
+    {
+      "listen": "::",
+      "port": 40006,
+      "protocol": "shadowsocks",
+      "settings": {
+        "clients": [
+          {
+            "email": "alice",
+            "level": 0,
+            "method": "chacha20-ietf-poly1305",
+            "password": "2430546f17d10c00fcababf4"
+          }
+        ],
+        "network": "tcp,udp"
+      },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "enabled": true,
+        "routeOnly": true
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "security": "none"
+      },
+      "tag": "in-f"
+    },
+    {
+      "listen": "::",
+      "port": 40007,
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "email": "alice",
+            "flow": "xtls-rprx-vision",
+            "id": "d6abaf32-813b-4862-8c93-ae428db2051b",
+            "level": 0
+          }
+        ],
+        "decryption": "none"
+      },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "enabled": true,
+        "routeOnly": true
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "realitySettings": {
+          "privateKey": "6O8Ik9ZcDNA5uKgDSB8Je7908zivN3D-SMABJeJWv3I",
+          "serverNames": [
+            "www.microsoft.com"
+          ],
+          "shortIds": [
+            "",
+            "abcd1234"
+          ],
+          "show": false,
+          "target": "www.microsoft.com:443",
+          "xver": 0
+        },
+        "security": "reality"
+      },
+      "tag": "in-g"
+    }
+  ],
+  "log": {
+    "loglevel": "warning"
+  },
+  "outbounds": [
+    {
+      "protocol": "freedom",
+      "settings": {},
+      "tag": "direct"
+    },
+    {
+      "protocol": "blackhole",
+      "tag": "block"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "2001:db8::10",
+            "port": 31000,
+            "users": [
+              {
+                "encryption": "none",
+                "flow": "xtls-rprx-vision",
+                "id": "cad54830-abab-4405-a19e-438a6dfaa144"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "realitySettings": {
+          "fingerprint": "chrome",
+          "publicKey": "3us9QkRjkK-iRr72Ua26Hj2Ub0RgpPdg8Nt2Oqgl3SE",
+          "serverName": "addons.mozilla.org",
+          "shortId": "a4a98ace"
+        },
+        "security": "reality",
+        "sockopt": {
+          "domainStrategy": "ForceIPv6"
+        }
+      },
+      "tag": "node-n1"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "node.example.com",
+            "port": 32000,
+            "users": [
+              {
+                "encryption": "none",
+                "id": "03d177bd-a999-48fe-91b9-2643fda20937"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "realitySettings": {
+          "fingerprint": "chrome",
+          "publicKey": "yhPhxUm4sIthBwYunlEGH9mwwLDPQRpxBHKd8JJtCho",
+          "serverName": "addons.mozilla.org",
+          "shortId": "e8a95255"
+        },
+        "security": "reality",
+        "sockopt": {
+          "domainStrategy": "ForceIPv6"
+        },
+        "xhttpSettings": {
+          "mode": "auto",
+          "path": "/2d244de611"
+        }
+      },
+      "tag": "node-n2"
+    }
+  ],
+  "policy": {
+    "levels": {
+      "0": {
+        "statsUserDownlink": true,
+        "statsUserUplink": true
+      }
+    },
+    "system": {
+      "statsOutboundDownlink": true,
+      "statsOutboundUplink": true
+    }
+  },
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [
+      {
+        "inboundTag": [
+          "test-n1"
+        ],
+        "outboundTag": "node-n1",
+        "type": "field"
+      },
+      {
+        "inboundTag": [
+          "test-n2"
+        ],
+        "outboundTag": "node-n2",
+        "type": "field"
+      },
+      {
+        "ip": [
+          "10.0.0.0/8",
+          "172.16.0.0/12",
+          "192.168.0.0/16",
+          "127.0.0.0/8",
+          "169.254.0.0/16",
+          "fc00::/7",
+          "fe80::/10",
+          "::1/128"
+        ],
+        "outboundTag": "block",
+        "type": "field"
+      },
+      {
+        "inboundTag": [
+          "in-g"
+        ],
+        "outboundTag": "block",
+        "type": "field"
+      },
+      {
+        "inboundTag": [
+          "in-a",
+          "in-d",
+          "in-e"
+        ],
+        "outboundTag": "node-n1",
+        "type": "field"
+      },
+      {
+        "inboundTag": [
+          "in-b",
+          "in-f"
+        ],
+        "outboundTag": "node-n2",
+        "type": "field"
+      }
+    ]
+  },
+  "stats": {}
+}

@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -119,10 +120,11 @@ func (a *App) collectStats() {
 	}
 	changed := false
 	now := time.Now().Unix()
+	userUp, userDown, nodeUp, nodeDown := splitStats(m)
 	_ = a.store.Update(func(st *State) error {
 		for _, c := range st.Clients {
-			c.Up += m["user>>>"+c.Name+">>>traffic>>>uplink"]
-			c.Down += m["user>>>"+c.Name+">>>traffic>>>downlink"]
+			c.Up += userUp[c.Name]
+			c.Down += userDown[c.Name]
 			reason := ""
 			if c.Expiry > 0 && now > c.Expiry {
 				reason = "expired"
@@ -135,8 +137,8 @@ func (a *App) collectStats() {
 			}
 		}
 		for _, n := range st.Nodes {
-			n.Up += m["outbound>>>node-"+n.ID+">>>traffic>>>uplink"]
-			n.Down += m["outbound>>>node-"+n.ID+">>>traffic>>>downlink"]
+			n.Up += nodeUp[n.ID]
+			n.Down += nodeDown[n.ID]
 		}
 		return nil
 	})
@@ -279,6 +281,8 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST "+p+"api/nodes/{id}/ipv4block", a.api(a.handleNodeV4))
 	mux.HandleFunc("POST "+p+"api/nodes/{id}/refresh", a.api(a.handleNodeRefresh))
 	mux.HandleFunc("POST "+p+"api/nodes/{id}/update", a.api(a.handleNodeUpdate))
+	mux.HandleFunc("POST "+p+"api/nodes/{id}/countries", a.api(a.handleNodeCountries))
+	mux.HandleFunc("POST "+p+"api/nodes/{id}/countries/{cc}/test", a.api(a.handleCountryTest))
 	mux.HandleFunc("DELETE "+p+"api/nodes/{id}", a.api(a.handleNodeDelete))
 
 	mux.HandleFunc("GET "+p+"api/inbounds", a.api(a.handleInbounds))
@@ -351,6 +355,7 @@ func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"nodes": len(st.Nodes), "nodesOnline": online, "inbounds": len(st.Inbounds),
 		"clients": len(st.Clients), "clientsActive": active, "up": up, "down": down,
 		"allSub": a.subURL(st.AllToken), "hasCert": a.cfg.CertFile != "",
+		"countries": cfonCountries,
 	})
 }
 
@@ -580,11 +585,104 @@ func (a *App) handleNodeV4(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleNodeUpdate(w http.ResponseWriter, r *http.Request) {
-	if err := a.updateNodeAgent(r.PathValue("id")); err != nil {
+	if err := a.updateAndRepush(r.PathValue("id")); err != nil {
 		jsonErr(w, 502, err.Error())
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// handleNodeCountries sets the Psiphon countries of a node. The node work
+// (agent update if old, warp-plus upload, WARP registration per country)
+// takes a while, so it runs in the background; the node's log and the
+// country status in the panel show how it goes.
+func (a *App) handleNodeCountries(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Countries []string `json:"countries"`
+	}
+	if err := decode(r, &b); err != nil {
+		jsonErr(w, 400, err.Error())
+		return
+	}
+	id := r.PathValue("id")
+	want := normCountries(b.Countries)
+	var before []string
+	err := a.store.Update(func(st *State) error {
+		n := st.Node(id)
+		if n == nil {
+			return errors.New("no such node")
+		}
+		if n.APIFP == "" {
+			return errors.New("the node is not installed yet")
+		}
+		before = n.Countries
+		n.Countries = want
+		for cc := range n.CountryTests {
+			if !slices.Contains(want, cc) {
+				delete(n.CountryTests, cc)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		jsonErr(w, 400, err.Error())
+		return
+	}
+	added, removed := diffList(before, want), diffList(want, before)
+	go func() {
+		if len(added) > 0 {
+			a.nodeLog(id, "Countries on: %s", strings.Join(added, " "))
+		}
+		if len(removed) > 0 {
+			a.nodeLog(id, "Countries off: %s (links removed)", strings.Join(removed, " "))
+			// Iran first, so no client is routed to a path the node drops
+			if err := a.applyIran(); err != nil {
+				a.nodeLog(id, "ERROR updating Xray here: %v", err)
+			}
+		}
+		if err := a.pushNode(id); err != nil {
+			a.nodeLog(id, "ERROR sending the countries to the node: %v", err)
+			a.setNode(id, func(n *Node) { n.LastError = "countries: " + err.Error() })
+			return
+		}
+		if err := a.applyIran(); err != nil {
+			a.nodeLog(id, "ERROR updating Xray here: %v", err)
+		}
+	}()
+	writeJSON(w, map[string]any{"ok": true, "countries": want})
+}
+
+// diffList: items of b that are not in a.
+func diffList(a, b []string) []string {
+	out := []string{}
+	for _, x := range b {
+		if !slices.Contains(a, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func (a *App) handleCountryTest(w http.ResponseWriter, r *http.Request) {
+	id, cc := r.PathValue("id"), strings.ToUpper(r.PathValue("cc"))
+	st, _ := a.store.Get()
+	n := st.Node(id)
+	if n == nil || !validCountry(cc) || !slices.Contains(n.Countries, cc) {
+		jsonErr(w, 404, "country not enabled on this node")
+		return
+	}
+	var res TestResult
+	if err := agentCall(n, "POST", "/v1/cfon/test?cc="+cc, nil, nil, &res, 2*time.Minute); err != nil {
+		res = TestResult{At: time.Now().Unix(), Country: cc, Error: err.Error()}
+	}
+	a.setNode(id, func(n *Node) {
+		if n.CountryTests == nil {
+			n.CountryTests = map[string]*TestResult{}
+		}
+		rr := res
+		n.CountryTests[cc] = &rr
+	})
+	writeJSON(w, res)
 }
 
 func (a *App) handleNodeDelete(w http.ResponseWriter, r *http.Request) {
@@ -664,6 +762,7 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		SNI    string `json:"sni"`
 		Path   string `json:"path"`
 		Exit   string `json:"exit"`
+		Egress string `json:"egress"`
 		AddAll bool   `json:"addAll"`
 	}
 	if err := decode(r, &b); err != nil {
@@ -682,7 +781,10 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, "bad name")
 		return
 	}
-	ib := &Inbound{ID: randHex(4), Preset: b.Preset, Remark: b.Remark, Exit: b.Exit, Enabled: true, Created: time.Now().Unix()}
+	if b.Egress != egressV6 {
+		b.Egress = egressWarp
+	}
+	ib := &Inbound{ID: randHex(4), Preset: b.Preset, Remark: b.Remark, Exit: b.Exit, Egress: b.Egress, Enabled: true, Created: time.Now().Unix()}
 	ib.Tag = "in-" + ib.ID
 	if ib.Remark == "" {
 		ib.Remark = presetNames[b.Preset]
@@ -763,7 +865,7 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, err.Error())
 		return
 	}
-	if err := a.applyIran(); err != nil {
+	if err := a.syncExit(ib.Exit); err != nil {
 		writeJSON(w, map[string]string{"id": ib.ID, "warning": err.Error()})
 		return
 	}
@@ -773,6 +875,7 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Exit    *string `json:"exit"`
+		Egress  *string `json:"egress"`
 		Enabled *bool   `json:"enabled"`
 		Remark  *string `json:"remark"`
 	}
@@ -781,10 +884,19 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	exit := ""
 	err := a.store.Update(func(st *State) error {
 		ib := st.Inbound(id)
 		if ib == nil {
 			return errors.New("no such inbound")
+		}
+		defer func() { exit = ib.Exit }()
+		if b.Egress != nil {
+			if *b.Egress == egressV6 {
+				ib.Egress = egressV6
+			} else {
+				ib.Egress = egressWarp
+			}
 		}
 		if b.Exit != nil {
 			if *b.Exit != "" && st.Node(*b.Exit) == nil {
@@ -804,7 +916,7 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, err.Error())
 		return
 	}
-	if err := a.applyIran(); err != nil {
+	if err := a.syncExit(exit); err != nil {
 		jsonErr(w, 500, err.Error())
 		return
 	}
@@ -1011,7 +1123,7 @@ func (a *App) handleSub(w http.ResponseWriter, r *http.Request) {
 	if tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(st.AllToken)) == 1 {
 		for _, c := range st.Clients {
 			if c.Active() {
-				for _, l := range a.clientLinks(st, c) {
+				for _, l := range a.clientLinks(st, c, true) {
 					links = append(links, l.Link)
 				}
 			}
@@ -1038,4 +1150,59 @@ func (a *App) handleSub(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Profile-Update-Interval", "12")
 	_, _ = io.WriteString(w, subBody(links))
+}
+
+// syncExit makes the exit node ready for what its inbounds need (an
+// IPv6-only path needs a 0.2.0 agent: it is updated first) and then
+// updates Xray here. With no exit node only Xray here is updated.
+func (a *App) syncExit(nodeID string) error {
+	st, _ := a.store.Get()
+	if n := st.Node(nodeID); n != nil && nodeLinkReady(n) && n.APIFP != "" && nodeUsesPaths(st, n) {
+		need := false
+		if n.Agent == nil || versionLess(n.Agent.Version, minPathAgent) || !slices.Contains(n.Agent.Paths, pathV6) {
+			need = true
+		}
+		if need {
+			if err := a.pushNode(nodeID); err != nil {
+				_ = a.applyIran()
+				return fmt.Errorf("node %s: %v", n.Name, err)
+			}
+		}
+	}
+	return a.applyIran()
+}
+
+// splitStats sums Xray's traffic counters per client and per node:
+// "alice" and its country copies "alice~DE" all count to alice; every
+// egress path outbound of a node ("node-<id>", "node-<id>-v6",
+// "node-<id>-cf-DE") counts to that node.
+func splitStats(m map[string]int64) (userUp, userDown, nodeUp, nodeDown map[string]int64) {
+	userUp, userDown = map[string]int64{}, map[string]int64{}
+	nodeUp, nodeDown = map[string]int64{}, map[string]int64{}
+	for k, v := range m {
+		f := strings.Split(k, ">>>")
+		if len(f) != 4 || f[2] != "traffic" {
+			continue
+		}
+		up := f[3] == "uplink"
+		switch f[0] {
+		case "user":
+			name, _, _ := strings.Cut(f[1], "~")
+			if up {
+				userUp[name] += v
+			} else {
+				userDown[name] += v
+			}
+		case "outbound":
+			if id, ok := strings.CutPrefix(f[1], "node-"); ok {
+				id, _, _ = strings.Cut(id, "-")
+				if up {
+					nodeUp[id] += v
+				} else {
+					nodeDown[id] += v
+				}
+			}
+		}
+	}
+	return
 }

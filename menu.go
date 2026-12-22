@@ -324,7 +324,7 @@ func runMenu(dir string) {
 func sslMenu(dir string, c PanelConfig) {
 	found := FindCerts(dir)
 	fmt.Println("  SSL for the panel, subscriptions and TLS inbounds (never self-signed)")
-	fmt.Println("   1) New Let's Encrypt certificate (domain must point here, port 80 free)")
+	fmt.Println("   1) New Let's Encrypt certificate (domain must point here; port 80 is freed for a minute automatically)")
 	fmt.Println("   2) Use a certificate already on this server")
 	fmt.Println("   3) Enter certificate and key paths")
 	fmt.Println("   4) Turn SSL off")
@@ -336,12 +336,12 @@ func sslMenu(dir string, c PanelConfig) {
 			return
 		}
 		email := prompt("Email for Let's Encrypt notices (optional)", c.AcmeEmail)
-		cf, kf, err := ObtainCert(dir, dom, email, func(f string, a ...any) { fmt.Printf("  "+f+"\n", a...) })
+		cf, kf, method, err := ObtainCertMethod(dir, dom, email, func(f string, a ...any) { fmt.Printf("  "+f+"\n", a...) })
 		if err != nil {
 			fmt.Println("  Could not get a certificate:", err)
 			return
 		}
-		c.Domain, c.AcmeEmail, c.CertFile, c.KeyFile, c.Managed = dom, email, cf, kf, true
+		c.Domain, c.AcmeEmail, c.CertFile, c.KeyFile, c.Managed, c.AcmeMethod = dom, email, cf, kf, true, method
 		fmt.Println("  Done. SixRay renews it automatically.")
 	case "2":
 		if len(found) == 0 {

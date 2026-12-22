@@ -7,7 +7,7 @@ const T = {
     dash: 'Dashboard', nodes: 'Nodes', inbounds: 'Inbounds', clients: 'Clients', logout: 'Log out',
     xray: "SixRay's Xray", panel: 'Panel version', onlineTotal: 'online / total', allSub: 'Subscription with every config',
     copy: 'Copy', newLink: 'New link', copied: 'Copied', topo: 'How traffic flows',
-    topoText: 'Client → this Iran server → (IPv6, VLESS Reality) → foreign node with only IPv6 → IPv6 sites directly, every IPv4 site through Cloudflare WARP → internet.',
+    topoText: 'Client → this Iran server → (IPv6, VLESS Reality) → foreign node with only IPv6 → IPv6 sites directly, IPv4-only sites through Cloudflare WARP (or IPv6 only, per inbound; or a chosen country through Psiphon) → internet.',
     coreTitle: 'Xray core', coreHint: "SixRay's own Xray (sixray-xray.service). Downloaded from XTLS GitHub releases with SHA256 check; other Xray installs on this server are not touched. Optional: mirror URL of the Xray zip.", updateCore: 'Install / update', restart: 'Restart',
     nodesHint: 'Foreign servers reached over IPv6. Each one exits IPv6 directly and IPv4 through WARP.', addNode: 'Add node',
     inboundsHint: 'What your users connect to on this Iran server. Each inbound chooses the node it exits through.', quick: 'Quick setup',
@@ -26,14 +26,18 @@ const T = {
     expired: 'expired', limit: 'limit reached', off: 'off', active: 'active', noNodes: 'No nodes yet. Add your first foreign IPv6 server.',
     noInbounds: 'No inbounds yet. Use Quick setup.', noClients: 'No clients yet.', expires: 'Expires', used: 'Used', testing: 'Testing… (up to 30 s)',
     redeployPass: 'SSH password (empty = use the installed key)', missingNode: 'node missing', waitingJoin: 'Waiting for the node to run the join command',
-    nodeIPv6: 'IPv6', xrayNode: 'Xray', v4on: 'IPv6-only test ON', needSSL: 'needs SSL', joinCmd: 'Join command'
+    nodeIPv6: 'IPv6', xrayNode: 'Xray', v4on: 'IPv6-only test ON', needSSL: 'needs SSL', joinCmd: 'Join command',
+    egress: 'Exit on the node', egWarp: 'IPv6 direct + IPv4 via WARP', egV6: 'IPv6 only (IPv4 sites blocked)', bWarp: 'WARP', bV6: 'IPv6 only',
+    countries: 'Countries (Psiphon)', countriesHint: 'Tick a country to get extra links that exit there ("🇩🇪 DE - inbound name"), for every inbound of this node that exits through WARP. Runs Psiphon inside WARP (warp-plus): slower than plain WARP, and the first connect can take a minute. QUIC (UDP 443) is blocked on these paths so apps use TCP.',
+    cfStarting: 'starting', cfOk: 'ok', cfDown: 'down', exitIp: 'Exit IP', seenAs: 'seen in', show: 'Show', hide: 'Hide', agentOld: 'agent update available',
+    cfSaving: 'Saving… the node sets up each country in the background (watch the Log).'
   },
   fa: {
     loginHint: 'برای مدیریت سرور ایران و نودهای IPv6 خارج وارد شوید.', user: 'نام کاربری', pass: 'رمز عبور', signIn: 'ورود',
     dash: 'داشبورد', nodes: 'نودها', inbounds: 'اینباندها', clients: 'کاربران', logout: 'خروج',
     xray: 'Xray مخصوص SixRay', panel: 'نسخه پنل', onlineTotal: 'آنلاین / کل', allSub: 'لینک اشتراک همه کانفیگ‌ها',
     copy: 'کپی', newLink: 'لینک جدید', copied: 'کپی شد', topo: 'مسیر ترافیک',
-    topoText: 'کاربر ← سرور ایران ← (IPv6، VLESS Reality) ← نود خارج که فقط IPv6 دارد ← سایت‌های IPv6 مستقیم، همه سایت‌های IPv4 از طریق Cloudflare WARP ← اینترنت.',
+    topoText: 'کاربر ← سرور ایران ← (IPv6، VLESS Reality) ← نود خارج که فقط IPv6 دارد ← سایت‌های IPv6 مستقیم، سایت‌های فقط-IPv4 از طریق Cloudflare WARP (یا برای هر اینباند فقط IPv6، یا کشور دلخواه از طریق سایفون) ← اینترنت.',
     coreTitle: 'هسته Xray', coreHint: 'Xray مستقل SixRay (sixray-xray.service). از ریلیزهای XTLS در GitHub با بررسی SHA256 دانلود می‌شود و به Xray دیگر روی سرور دست نمی‌زند. اختیاری: آدرس میرور فایل zip.', updateCore: 'نصب / به‌روزرسانی', restart: 'ری‌استارت',
     nodesHint: 'سرورهای خارج که از طریق IPv6 وصل می‌شوند. ترافیک IPv6 مستقیم و IPv4 از WARP خارج می‌شود.', addNode: 'افزودن نود',
     inboundsHint: 'چیزی که کاربران به آن روی سرور ایران وصل می‌شوند. هر اینباند نود خروجی خودش را دارد.', quick: 'ساخت سریع',
@@ -52,7 +56,11 @@ const T = {
     expired: 'منقضی', limit: 'حجم تمام', off: 'خاموش', active: 'فعال', noNodes: 'هنوز نودی ندارید. اولین سرور IPv6 خارج را اضافه کنید.',
     noInbounds: 'هنوز اینباندی نیست. از ساخت سریع استفاده کنید.', noClients: 'هنوز کاربری نیست.', expires: 'انقضا', used: 'مصرف', testing: 'در حال تست… (تا ۳۰ ثانیه)',
     redeployPass: 'رمز SSH (خالی = کلید نصب‌شده)', missingNode: 'نود پیدا نشد', waitingJoin: 'منتظر اجرای دستور روی نود',
-    nodeIPv6: 'IPv6', xrayNode: 'Xray', v4on: 'تست فقط-IPv6 روشن', needSSL: 'نیاز به SSL', joinCmd: 'دستور اتصال'
+    nodeIPv6: 'IPv6', xrayNode: 'Xray', v4on: 'تست فقط-IPv6 روشن', needSSL: 'نیاز به SSL', joinCmd: 'دستور اتصال',
+    egress: 'خروجی روی نود', egWarp: 'IPv6 مستقیم + IPv4 از WARP', egV6: 'فقط IPv6 (سایت‌های IPv4 بسته)', bWarp: 'WARP', bV6: 'فقط IPv6',
+    countries: 'کشورها (سایفون)', countriesHint: 'با تیک زدن هر کشور، برای هر اینباندِ این نود که از WARP خارج می‌شود لینک‌های اضافه با خروجی همان کشور ساخته می‌شود («🇩🇪 DE - نام اینباند»). سایفون داخل WARP اجرا می‌شود (warp-plus): از WARP معمولی کندتر است و اولین اتصال ممکن است یک دقیقه طول بکشد. QUIC (UDP 443) در این مسیرها بسته است تا برنامه‌ها از TCP استفاده کنند.',
+    cfStarting: 'در حال راه‌اندازی', cfOk: 'سالم', cfDown: 'قطع', exitIp: 'IP خروجی', seenAs: 'کشور', show: 'نمایش', hide: 'بستن', agentOld: 'نسخه جدید ایجنت موجود است',
+    cfSaving: 'ذخیره شد… نود هر کشور را در پس‌زمینه راه‌اندازی می‌کند (لاگ را ببینید).'
   }
 };
 let lang = localStorage.getItem('sixray-lang') || 'en';
@@ -61,6 +69,9 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtB = n => { n = +n || 0; const u = ['B','KB','MB','GB','TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(2) : n) + ' ' + u[i]; };
 const ago = s => { if (!s) return '—'; const d = Math.floor(Date.now()/1000 - s); if (d < 60) return d + 's'; if (d < 3600) return Math.floor(d/60) + 'm'; if (d < 86400) return Math.floor(d/3600) + 'h'; return Math.floor(d/86400) + 'd'; };
+const flag = cc => String.fromCodePoint(...[...String(cc).toUpperCase()].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
+const verLess = (a, b) => { const x = String(a || '0').split('.').map(Number), y = String(b || '0').split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
+const openCC = new Set();
 const date = s => s ? new Date(s*1000).toISOString().slice(0,10) : t('never');
 
 function applyLang() {
@@ -151,6 +162,7 @@ function nodeCard(n) {
   const st = n.state === 'ready' ? (n.online ? `<span class="pill ok">${t('online')}</span>` : `<span class="pill bad">${t('offline')}</span>`) : `<span class="pill gray">${esc(n.state)}</span>`;
   const warp = !n.agent ? `<span class="pill gray">${t('warpNone')}</span>` : (a.warpOk ? `<span class="pill ok">${t('warpOk')} ${esc(a.warpIp || '')}</span>` : `<span class="pill bad" title="${esc(a.warpError || '')}">${t('warpDown')}</span>`);
   const v4 = n.ipv4Block ? `<span class="pill warn">${t('v4on')}</span>` : '';
+  const old = a.version && verLess(a.version, S.status.version) ? `<span class="pill warn">${t('agentOld')}</span>` : '';
   let test = '';
   if (n.test) {
     const r = n.test;
@@ -162,14 +174,14 @@ function nodeCard(n) {
   }
   const join = n.joinCmd ? `<p class="muted">${t('waitingJoin')}</p><div class="cmd">${esc(n.joinCmd)}</div><button class="btn small" data-a="copyjoin">${t('copy')}</button>` : (n.joinErr ? `<p class="err">${esc(n.joinErr)}</p>` : '');
   return `<div class="card" data-id="${n.id}">
-    <div class="ib-head"><div class="ib-title"><span class="dot ${n.online ? '' : (n.state === 'ready' ? 'bad' : 'gray')}"></span><b>${esc(n.name)}</b>${st}${warp}${v4}</div>
+    <div class="ib-head"><div class="ib-title"><span class="dot ${n.online ? '' : (n.state === 'ready' ? 'bad' : 'gray')}"></span><b>${esc(n.name)}</b>${st}${warp}${v4}${old}</div>
       <div class="actions"><label class="switch small"><input type="checkbox" data-a="v4" ${n.ipv4Block ? 'checked' : ''} ${n.apiFp ? '' : 'disabled'}><span>${t('v4test')}</span></label></div></div>
     <div class="kv"><span>${t('nodeIPv6')}</span><span class="mono">${esc(n.ipv6 || '—')}</span>
       <span>${t('linkPort')}</span><span class="mono">${n.linkPort || '—'} · ${esc(n.transport)} · ${esc(n.sni)}</span>
       <span>${t('agent')}</span><span>${a.version ? 'v' + esc(a.version) + ' · ' + esc(a.arch || '') + ' · ' + ago(n.lastSeen) + ' ago' : '—'}</span>
       <span>${t('xrayNode')}</span><span>${a.xrayVersion ? (a.xrayActive ? '● ' : '○ ') + 'v' + esc(a.xrayVersion) : '—'} ${a.xrayError ? '<span class="err">' + esc(a.xrayError) + '</span>' : ''}</span>
       <span>${t('traffic')}</span><span>↑ ${fmtB(n.up)} ↓ ${fmtB(n.down)} · ${n.inboundCount} ${t('inbounds')}</span></div>
-    ${n.lastError ? `<p class="err">${esc(n.lastError)}</p>` : ''}${join}${test}
+    ${n.lastError ? `<p class="err">${esc(n.lastError)}</p>` : ''}${join}${test}${n.apiFp ? countriesBox(n) : ''}
     <div class="actions"><button class="btn small primary" data-a="test" ${n.state === 'ready' ? '' : 'disabled'}>${t('test')}</button>
       <button class="btn small" data-a="refresh" ${n.apiFp ? '' : 'disabled'}>${t('refresh')}</button>
       <button class="btn small" data-a="redeploy">${t('redeploy')}</button>
@@ -178,13 +190,53 @@ function nodeCard(n) {
       <button class="btn small danger" data-a="rm">${t('remove')}</button></div>
   </div>`;
 }
+function countriesBox(n) {
+  const on = n.countries || [], cf = (n.agent && n.agent.cfon) || {}, tests = n.countryTests || {};
+  const open = openCC.has(n.id);
+  const summary = on.map(cc => { const c = cf[cc]; const cls = !c ? 'gray' : c.ok ? 'ok' : (c.active ? 'gray' : 'bad'); return `<span class="pill ${cls}">${flag(cc)} ${cc}</span>`; }).join(' ');
+  let body = '';
+  if (open) {
+    const ticks = (S.status.countries || []).map(c => `<label class="switch cc" title="${esc(c.Name)}"><input type="checkbox" data-cc="${c.Code}" ${on.includes(c.Code) ? 'checked' : ''}><span>${flag(c.Code)} ${c.Code}</span></label>`).join('');
+    const rows = on.map(cc => {
+      const c = cf[cc], r = tests[cc];
+      const stp = !c ? `<span class="pill gray">${t('cfStarting')}</span>` : c.ok ? `<span class="pill ok">${t('cfOk')}</span>` : (c.active || /start/.test(c.error || '') ? `<span class="pill gray">${t('cfStarting')}</span>` : `<span class="pill bad">${t('cfDown')}</span>`);
+      const res = r ? (r.error ? `<span class="err">${esc(r.error)}</span>` : `${r.proxyMs ? r.proxyMs.toFixed(0) + ' ms' : ''}${r.speedMbps ? ' · ' + r.speedMbps.toFixed(1) + ' Mbps' : ''} <span class="muted">(${ago(r.at)})</span>`) : '';
+      return `<div class="ccrow"><b>${flag(cc)} ${cc}</b>${stp}
+        <span class="mono">${c && c.ip ? esc(c.ip) : '—'}</span>
+        <span class="muted">${c && c.loc ? t('seenAs') + ' ' + flag(c.loc) + ' ' + esc(c.loc) : ''}</span>
+        <span>${res}${c && c.error && !c.ok ? ' <span class="err small">' + esc(c.error) + '</span>' : ''}</span>
+        <button class="btn small" data-a="cctest" data-c="${cc}">${t('test')}</button></div>`;
+    }).join('');
+    body = `<p class="muted small">${t('countriesHint')}</p><div class="ccgrid">${ticks}</div>${rows ? '<div class="cclist">' + rows + '</div>' : ''}`;
+  }
+  return `<div class="ccbox"><div class="row-between"><div><b>${t('countries')}</b> ${summary}</div>
+    <button class="btn small ghost" data-a="cctoggle">${open ? t('hide') : t('show')}</button></div>${body}</div>`;
+}
 function renderNodes() {
   const el = $('#nodeList');
   el.innerHTML = S.nodes.length ? S.nodes.map(nodeCard).join('') : `<div class="card empty">${t('noNodes')}</div>`;
+  el.querySelectorAll('[data-cc]').forEach(b => b.onchange = async () => {
+    const card = b.closest('[data-id]'), id = card.dataset.id;
+    const list = [...card.querySelectorAll('[data-cc]')].filter(x => x.checked).map(x => x.dataset.cc);
+    card.querySelectorAll('[data-cc]').forEach(x => x.disabled = true);
+    try { await api(`nodes/${id}/countries`, { method: 'POST', body: { countries: list } }); toast(t('cfSaving'), 5000); }
+    catch (e) { toast(e.message, 6000); }
+    load();
+  });
   el.querySelectorAll('[data-a]').forEach(b => {
     const id = b.closest('[data-id]').dataset.id, n = S.nodes.find(x => x.id === id);
     const act = b.dataset.a;
     const ev = act === 'v4' ? 'onchange' : 'onclick';
+    if (act === 'cctoggle') { b.onclick = () => { openCC.has(id) ? openCC.delete(id) : openCC.add(id); renderNodes(); }; return; }
+    if (act === 'cctest') {
+      b.onclick = async () => {
+        const cc = b.dataset.c; b.disabled = true; b.textContent = t('testing');
+        try { const r = await api(`nodes/${id}/countries/${cc}/test`, { method: 'POST' }); showLog(n.name + ' · ' + flag(cc) + ' ' + cc, (r.log || '') + (r.error ? '\n' + r.error : '')); }
+        catch (e) { toast(e.message, 6000); }
+        load();
+      };
+      return;
+    }
     b[ev] = async () => {
       try {
         if (act === 'copyjoin') return copy(n.joinCmd);
@@ -260,10 +312,13 @@ function renderInbounds() {
   const el = $('#inboundList');
   el.innerHTML = S.inbounds.length ? S.inbounds.map(ib => {
     const missing = ib.exit && !S.nodes.find(n => n.id === ib.exit);
+    const v6 = ib.egress === 'v6';
+    const eg = ib.exit && !missing ? `<span class="pill ${v6 ? 'warn' : ''}">${v6 ? t('bV6') : t('bWarp')}</span>` : '';
+    const egSel = ib.exit && !missing ? `<label style="min-width:170px"><span>${t('egress')}</span><select data-a="egress"><option value="warp" ${v6 ? '' : 'selected'}>${t('egWarp')}</option><option value="v6" ${v6 ? 'selected' : ''}>${t('egV6')}</option></select></label>` : '';
     return `<div class="card" data-id="${ib.id}"><div class="ib-head"><div class="ib-title"><span class="dot ${ib.enabled ? '' : 'gray'}"></span><b>${esc(ib.remark)}</b>
-      <span class="pill">${esc(ib.protocol)}</span><span class="pill gray" dir="ltr">${esc(ib.network)} · ${esc(ib.security)}</span><span class="pill gray" dir="ltr">:${ib.port}</span>${missing ? `<span class="pill bad">${t('missingNode')}</span>` : ''}</div>
+      <span class="pill">${esc(ib.protocol)}</span><span class="pill gray" dir="ltr">${esc(ib.network)} · ${esc(ib.security)}</span><span class="pill gray" dir="ltr">:${ib.port}</span>${eg}${missing ? `<span class="pill bad">${t('missingNode')}</span>` : ''}</div>
       <div class="actions"><label class="switch"><input type="checkbox" data-a="en" ${ib.enabled ? 'checked' : ''}><span>${t('enabled')}</span></label>
-      <label style="min-width:170px"><span>${t('exit')}</span><select data-a="exit">${exitOptions(ib.exit)}</select></label>
+      <label style="min-width:170px"><span>${t('exit')}</span><select data-a="exit">${exitOptions(ib.exit)}</select></label>${egSel}
       <button class="btn small danger" data-a="del">${t('del')}</button></div></div>
       <p class="muted mono">${ib.sni ? 'SNI ' + esc(ib.sni) + ' · ' : ''}${ib.path ? 'path ' + esc(ib.path) + ' · ' : ''}${ib.clients} ${t('clients')}</p></div>`;
   }).join('') : `<div class="card empty">${t('noInbounds')}</div>`;
@@ -273,6 +328,7 @@ function renderInbounds() {
       try {
         if (b.dataset.a === 'en') await api('inbounds/' + id, { method: 'PUT', body: { enabled: b.checked } });
         if (b.dataset.a === 'exit') await api('inbounds/' + id, { method: 'PUT', body: { exit: b.value } });
+        if (b.dataset.a === 'egress') await api('inbounds/' + id, { method: 'PUT', body: { egress: b.value } });
         if (b.dataset.a === 'del') { if (!ask(t('confirmDel'))) return; await api('inbounds/' + id, { method: 'DELETE' }); }
         toast('OK');
       } catch (e) { toast(e.message, 6000); }
@@ -289,18 +345,22 @@ $('#addInboundBtn').onclick = () => {
     <label><span>${t('port')}</span><input name="port" type="number" min="1" max="65535"></label>
     <label class="rsni"><span>Reality SNI</span><input name="sni" placeholder="addons.mozilla.org" dir="ltr"></label>
     <label class="rpath hidden"><span>${t('path')}</span><input name="path" dir="ltr"></label>
-    <label class="full"><span>${t('exit')}</span><select name="exit">${exitOptions(S.nodes.find(n => n.state === 'ready')?.id || '')}</select></label>
+    <label><span>${t('exit')}</span><select name="exit">${exitOptions(S.nodes.find(n => n.state === 'ready')?.id || '')}</select></label>
+    <label class="egsel"><span>${t('egress')}</span><select name="egress"><option value="warp">${t('egWarp')}</option><option value="v6">${t('egV6')}</option></select></label>
     <label class="switch full"><input type="checkbox" name="addAll" checked><span>${t('addAll')}</span></label>
     <p class="err full" id="ifErr"></p>
     <div class="actions full"><button type="button" class="btn" id="ifx">${t('cancel')}</button><button class="btn primary">${t('create')}</button></div></form>`);
   const sel = m.querySelector('[name=preset]');
   const upd = () => { m.querySelector('.rsni').classList.toggle('hidden', sel.value !== 'reality'); m.querySelector('.rpath').classList.toggle('hidden', !['ws-tls', 'xhttp-tls', 'vmess'].includes(sel.value)); };
+  const exitSel = m.querySelector('[name=exit]');
+  const updEg = () => m.querySelector('.egsel').classList.toggle('hidden', !exitSel.value);
+  exitSel.onchange = updEg; updEg();
   sel.onchange = upd; upd();
   m.querySelector('#ifx').onclick = closeModal;
   m.querySelector('#if').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     try {
-      const r = await api('inbounds', { method: 'POST', body: { preset: f.get('preset'), remark: f.get('remark'), port: +f.get('port') || 0, sni: f.get('sni'), path: f.get('path'), exit: f.get('exit'), addAll: !!f.get('addAll') } });
+      const r = await api('inbounds', { method: 'POST', body: { preset: f.get('preset'), remark: f.get('remark'), port: +f.get('port') || 0, sni: f.get('sni'), path: f.get('path'), exit: f.get('exit'), egress: f.get('egress') || 'warp', addAll: !!f.get('addAll') } });
       closeModal(); if (r.warning) toast(r.warning, 6000); load();
     } catch (er) { m.querySelector('#ifErr').textContent = er.message; }
   };

@@ -26,7 +26,8 @@ type PanelConfig struct {
 	Domain     string `json:"domain"`
 	CertFile   string `json:"certFile"`
 	KeyFile    string `json:"keyFile"`
-	Managed    bool   `json:"managed"` // issued by SixRay itself (renewed automatically)
+	Managed    bool   `json:"managed"`              // issued by SixRay itself (renewed automatically)
+	AcmeMethod string `json:"acmeMethod,omitempty"` // how the last Let's Encrypt check passed (info only)
 	AcmeEmail  string `json:"acmeEmail"`
 }
 
@@ -48,6 +49,10 @@ type AgentStatus struct {
 	Uptime      string `json:"uptime"`
 	Load        string `json:"load"`
 	Configured  bool   `json:"configured"`
+	// since 0.2.0
+	WarpPlus string                `json:"warpPlus,omitempty"` // sha256 of the warp-plus binary on the node
+	Cfon     map[string]CfonStatus `json:"cfon,omitempty"`     // per country (Psiphon exits)
+	Paths    []string              `json:"paths,omitempty"`    // egress paths the node's Xray knows
 }
 
 type TestResult struct {
@@ -60,6 +65,8 @@ type TestResult struct {
 	Warp      string  `json:"warp"`    // warp=on/plus/off for the IPv4 destination
 	Error     string  `json:"error,omitempty"`
 	Log       string  `json:"log,omitempty"`
+	Country   string  `json:"country,omitempty"` // country test: the country tested
+	Loc       string  `json:"loc,omitempty"`     // country test: country Cloudflare sees
 }
 
 type Node struct {
@@ -90,6 +97,10 @@ type Node struct {
 	IPv4Block   bool   `json:"ipv4Block"`
 
 	TestPort int `json:"testPort"` // local socks on the Iran xray, routed to this node (for Test)
+
+	// Psiphon exits (warp-plus) on this node, by country code (since 0.2.0)
+	Countries    []string               `json:"countries,omitempty"`
+	CountryTests map[string]*TestResult `json:"countryTests,omitempty"`
 
 	State     string       `json:"state"` // new | deploying | waiting | ready | error
 	Log       string       `json:"log,omitempty"`
@@ -123,8 +134,12 @@ type Inbound struct {
 	KeyFile     string `json:"keyFile,omitempty"`
 	SSMethod    string `json:"ssMethod,omitempty"`
 	Exit        string `json:"exit"` // node id, "" = direct from Iran
-	Enabled     bool   `json:"enabled"`
-	Created     int64  `json:"created"`
+	// Egress on the exit node (since 0.2.0): "warp" = IPv6 direct + IPv4 via
+	// WARP (the default, and what every older inbound used), "v6" = IPv6
+	// only, IPv4 destinations are blocked.
+	Egress  string `json:"egress,omitempty"`
+	Enabled bool   `json:"enabled"`
+	Created int64  `json:"created"`
 }
 
 type Client struct {
@@ -235,6 +250,7 @@ func (s *Store) loadLocked() (*State, error) {
 	if st.AllToken == "" {
 		st.AllToken = randHex(16)
 	}
+	migrate(st)
 	return st, nil
 }
 
@@ -294,6 +310,29 @@ func (s *Store) Update(fn func(st *State) error) error {
 	}
 	return nil
 }
+
+// migrate brings state written by older versions up to date (in memory; it
+// is saved with the next change). Nothing is dropped.
+func migrate(st *State) {
+	for _, ib := range st.Inbounds {
+		if ib.Egress != egressV6 {
+			ib.Egress = egressWarp // 0.1.x inbounds: WARP (unchanged behaviour)
+		}
+	}
+	for _, n := range st.Nodes {
+		n.Countries = normCountries(n.Countries)
+		for cc := range n.CountryTests {
+			if !validCountry(cc) {
+				delete(n.CountryTests, cc)
+			}
+		}
+	}
+}
+
+const (
+	egressWarp = "warp"
+	egressV6   = "v6"
+)
 
 func LoadPanelConfig(dir string) PanelConfig {
 	c := PanelConfig{}

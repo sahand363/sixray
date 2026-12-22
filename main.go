@@ -17,7 +17,7 @@ import (
 	"golang.org/x/term"
 )
 
-var version = "0.1.1"
+var version = "0.2.0"
 
 func dataDir() string {
 	if d := os.Getenv("SIXRAY_DIR"); d != "" {
@@ -165,8 +165,11 @@ func (a *App) renewLoop() {
 	for {
 		time.Sleep(time.Minute)
 		if exp, _, err := certExpiry(a.cfg.CertFile); err == nil && time.Until(exp) < 30*24*time.Hour {
-			if _, _, err := ObtainCert(a.dir, a.cfg.Domain, a.cfg.AcmeEmail, log.Printf); err != nil {
+			log.Printf("renewing the certificate of %s (expires %s)", a.cfg.Domain, exp.Format("2006-01-02"))
+			if _, _, err := ObtainCert(a.dir, a.cfg.Domain, a.cfg.AcmeEmail, func(f string, x ...any) { log.Printf("acme: "+f, x...) }); err != nil {
 				log.Printf("certificate renewal failed: %v", err)
+				time.Sleep(6 * time.Hour) // try again sooner than the normal 12 h
+				continue
 			}
 		}
 		time.Sleep(12 * time.Hour)

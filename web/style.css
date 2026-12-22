@@ -140,3 +140,12 @@ img,canvas,svg,input,select,textarea,pre{max-width:100%}
 .pill{unicode-bidi:isolate}
 .kv span{unicode-bidi:plaintext}
 #mirrorInput{width:220px}
+.ccbox{border-top:1px solid var(--line);margin-top:.7rem;padding-top:.6rem}
+.ccbox .pill{margin-inline-start:.15rem}
+.ccgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:.3rem .6rem;margin:.5rem 0}
+.ccgrid .cc{font-size:.85rem;direction:ltr}
+.cclist{display:flex;flex-direction:column;gap:.35rem;margin-top:.5rem}
+.ccrow{display:grid;grid-template-columns:70px auto 1fr auto 1.4fr auto;gap:.5rem;align-items:center;font-size:.85rem;border:1px solid var(--line);border-radius:10px;padding:.35rem .6rem}
+.ccrow b{direction:ltr}
+.small{font-size:.8rem}
+@media (max-width:640px){.ccrow{grid-template-columns:1fr 1fr}}

@@ -28,10 +28,27 @@ func (a *App) remark(ib *Inbound, c *Client, st *State) string {
 	return r
 }
 
+// countryRemark names a Psiphon country link: "🇩🇪 DE - <inbound name>".
+func countryRemark(ib *Inbound, cc string) string {
+	return flagEmoji(cc) + " " + cc + " - " + orDefault(ib.Remark, ib.Tag)
+}
+
 func (a *App) clientLink(st *State, ib *Inbound, c *Client) string {
+	return a.clientLinkAs(st, ib, c, "", a.remark(ib, c, st))
+}
+
+// clientLinkAs builds the link of a client in an inbound; cc != "" is the
+// client's copy for one Psiphon country (its own UUID / password).
+func (a *App) clientLinkAs(st *State, ib *Inbound, c *Client, cc, remark string) string {
+	if cc != "" {
+		cp := *c
+		cp.UUID = derivedUUID(c.UUID, cfonPrefix+cc)
+		cp.Password = derivedPass(c.Password, cfonPrefix+cc)
+		c = &cp
+	}
 	host := bracketHost(a.linkHost(ib))
 	addr := host + ":" + strconv.Itoa(ib.Port)
-	name := url.PathEscape(a.remark(ib, c, st))
+	name := url.PathEscape(remark)
 	q := url.Values{}
 	switch ib.Protocol {
 	case "vless", "trojan":
@@ -71,7 +88,7 @@ func (a *App) clientLink(st *State, ib *Inbound, c *Client) string {
 		}
 		return ib.Protocol + "://" + secret + "@" + addr + "?" + q.Encode() + "#" + name
 	case "vmess":
-		v := map[string]string{"v": "2", "ps": a.remark(ib, c, st), "add": a.linkHost(ib), "port": strconv.Itoa(ib.Port),
+		v := map[string]string{"v": "2", "ps": remark, "add": a.linkHost(ib), "port": strconv.Itoa(ib.Port),
 			"id": c.UUID, "aid": "0", "scy": "auto", "net": ib.Network, "type": "none", "host": "", "path": ib.Path, "tls": ""}
 		if ib.Security == "tls" {
 			v["tls"], v["sni"], v["host"] = "tls", ib.SNI, ib.SNI
@@ -89,9 +106,14 @@ type linkItem struct {
 	Inbound string `json:"inbound"`
 	Remark  string `json:"remark"`
 	Link    string `json:"link"`
+	Country string `json:"country,omitempty"`
 }
 
-func (a *App) clientLinks(st *State, c *Client) []linkItem {
+// clientLinks: the client's link for each of its inbounds, then one per
+// Psiphon country of the inbound's exit node ("🇩🇪 DE - <inbound name>").
+// In the all-configs subscription (withName) the client's name is added to
+// country links so the many clients' copies can be told apart.
+func (a *App) clientLinks(st *State, c *Client, withName ...bool) []linkItem {
 	out := []linkItem{}
 	for _, id := range c.Inbounds {
 		ib := st.Inbound(id)
@@ -99,6 +121,13 @@ func (a *App) clientLinks(st *State, c *Client) []linkItem {
 			continue
 		}
 		out = append(out, linkItem{Inbound: ib.ID, Remark: a.remark(ib, c, st), Link: a.clientLink(st, ib, c)})
+		for _, cc := range countriesFor(st, ib) {
+			r := countryRemark(ib, cc)
+			if len(withName) > 0 && withName[0] {
+				r += " (" + c.Name + ")"
+			}
+			out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAs(st, ib, c, cc, r), Country: cc})
+		}
 	}
 	return out
 }
