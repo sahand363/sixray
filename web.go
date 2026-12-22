@@ -43,6 +43,10 @@ type App struct {
 	applyErr string
 
 	job coreJob
+
+	// clients with traffic in the last stats rounds (dashboard "online")
+	seenMu sync.Mutex
+	seen   map[string]time.Time
 }
 
 type coreJob struct {
@@ -121,6 +125,7 @@ func (a *App) collectStats() {
 	changed := false
 	now := time.Now().Unix()
 	userUp, userDown, nodeUp, nodeDown := splitStats(m)
+	a.markSeen(userUp, userDown)
 	_ = a.store.Update(func(st *State) error {
 		for _, c := range st.Clients {
 			c.Up += userUp[c.Name]
@@ -147,6 +152,39 @@ func (a *App) collectStats() {
 			log.Printf("apply after limits: %v", err)
 		}
 	}
+}
+
+// markSeen remembers which clients moved traffic in this stats round.
+func (a *App) markSeen(up, down map[string]int64) {
+	a.seenMu.Lock()
+	defer a.seenMu.Unlock()
+	if a.seen == nil {
+		a.seen = map[string]time.Time{}
+	}
+	now := time.Now()
+	for _, m := range []map[string]int64{up, down} {
+		for k, v := range m {
+			if v > 0 {
+				a.seen[k] = now
+			}
+		}
+	}
+}
+
+// onlineClients: clients that moved traffic in the last 2 minutes (stats
+// are read every minute).
+func (a *App) onlineClients() int {
+	a.seenMu.Lock()
+	defer a.seenMu.Unlock()
+	n := 0
+	for k, t := range a.seen {
+		if time.Since(t) < 2*time.Minute+10*time.Second {
+			n++
+		} else {
+			delete(a.seen, k)
+		}
+	}
+	return n
 }
 
 // ---------- sessions ----------
@@ -254,6 +292,7 @@ func (a *App) Routes() http.Handler {
 		_, _ = w.Write(b)
 	})
 	mux.Handle("GET "+p+"{file}", files)
+	mux.Handle("GET "+p+"fonts/{file}", files) // Vazirmatn (since 0.2.3)
 	if p != "/" {
 		mux.HandleFunc("GET "+strings.TrimSuffix(p, "/"), func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, p, http.StatusFound)
@@ -263,6 +302,8 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST "+p+"api/logout", a.handleLogout)
 	mux.HandleFunc("GET "+p+"api/status", a.api(a.handleStatus))
 	mux.HandleFunc("GET "+p+"api/qr", a.api(handleQR))
+	mux.HandleFunc("GET "+p+"api/server", a.api(a.handleServer))
+	mux.HandleFunc("GET "+p+"api/traffic/daily", a.api(a.handleDaily))
 	mux.HandleFunc("POST "+p+"api/core/update", a.api(a.handleCoreUpdate))
 	mux.HandleFunc("GET "+p+"api/core/job", a.api(a.handleCoreJob))
 	mux.HandleFunc("POST "+p+"api/core/restart", a.api(a.handleCoreRestart))
@@ -353,7 +394,7 @@ func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"version": version, "core": core, "panelUrl": a.panelURL(), "applyError": ae,
 		"ipv6": globalIPv6(), "publicHost": a.cfg.PublicHost, "domain": a.cfg.Domain, "tls": a.tls,
 		"nodes": len(st.Nodes), "nodesOnline": online, "inbounds": len(st.Inbounds),
-		"clients": len(st.Clients), "clientsActive": active, "up": up, "down": down,
+		"clients": len(st.Clients), "clientsActive": active, "clientsOnline": a.onlineClients(), "up": up, "down": down,
 		"allSub": a.subURL(st.AllToken), "hasCert": a.cfg.CertFile != "",
 		"countries": cfonCountries,
 	})

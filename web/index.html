@@ -5,32 +5,34 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f6f5f2">
 <title>SixRay</title>
-<link rel="stylesheet" href="style.css">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<script src="theme.js?v=0.2.3"></script>
+<link rel="stylesheet" href="style.css?v=0.2.3">
 </head>
 <body>
 <div id="login" class="login hidden">
   <form id="loginForm" class="card login-card">
-    <div class="brand"><span class="dot"></span>SixRay</div>
+    <div class="login-head"><div class="brand"><img class="logo" src="icon.svg" alt=""><span class="dot"></span>SixRay</div><span class="lang-slot"></span></div>
     <p class="muted" data-t="loginHint"></p>
     <label><span data-t="user"></span><input name="user" autocomplete="username" required></label>
     <label><span data-t="pass"></span><input name="pass" type="password" autocomplete="current-password" required></label>
     <button class="btn primary wide" data-t="signIn"></button>
     <p id="loginErr" class="err"></p>
-    <button type="button" class="btn ghost small langBtn">فارسی</button>
   </form>
 </div>
 
 <div id="app" class="hidden">
   <header class="top">
-    <div class="brand"><span class="dot" id="coreDot"></span>SixRay <span id="panelVer" class="ver"></span></div>
+    <div class="brand"><img class="logo" src="icon.svg" alt=""><span class="dot" id="coreDot"></span>SixRay <span id="panelVer" class="ver"></span></div>
     <nav id="tabs">
       <button data-view="dash" data-t="dash"></button>
-      <button data-view="nodes" data-t="nodes"></button>
       <button data-view="inbounds" data-t="inbounds"></button>
       <button data-view="clients" data-t="clients"></button>
+      <button data-view="nodes" data-t="nodes"></button>
     </nav>
     <div class="top-actions">
-      <button class="btn ghost small langBtn">فارسی</button>
+      <span class="thwrap"><button id="themeBtn" class="btn ghost small" type="button" title="Theme" aria-haspopup="true">◐</button><div id="thPop" class="thpop hidden"></div></span>
+      <span class="lang-slot"></span>
       <button id="logoutBtn" class="btn ghost small" data-t="logout"></button>
     </div>
   </header>
@@ -39,11 +41,12 @@
     <section id="view-dash" class="view">
       <div id="applyErr" class="card warnbox hidden"></div>
       <div class="grid">
-        <div class="card stat"><div class="label" data-t="xray"></div><div class="big"><span class="dot" id="sDot"></span> <span id="sStatus">—</span></div><div id="sVersion" class="muted"></div></div>
-        <div class="card stat"><div class="label" data-t="panel"></div><div id="sPanel" class="big">—</div><div id="sIPv6" class="muted mono"></div></div>
-        <div class="card stat"><div class="label" data-t="nodes"></div><div id="sNodes" class="big">—</div><div class="muted" data-t="onlineTotal"></div></div>
-        <div class="card stat"><div class="label" data-t="clients"></div><div id="sClients" class="big">—</div><div id="sTraffic" class="muted"></div></div>
+        <div class="card stat"><div class="label" data-t="coreStatus"></div><div class="big"><span id="sDot" class="sdot"></span><span id="sStatus">—</span></div><div id="sService" class="muted"></div><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span></div>
+        <div class="card stat"><div class="label" data-t="coreVersion"></div><div id="sVersion" class="big">—</div><div id="sPanel" class="muted"></div><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 2l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg></span></div>
+        <div class="card stat"><div class="label" data-t="clients"></div><div id="sClients" class="big">—</div><div id="sInbounds" class="muted"></div><span class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg></span></div>
+        <div class="card stat"><div class="label" data-t="traffic"></div><div id="sTraffic" class="big">—</div><div id="sUpDown" class="muted"></div><canvas id="sSpark" class="spark"></canvas></div>
       </div>
+
       <div class="card subbar">
         <div><div class="label" data-t="allSub"></div><div id="allSubUrl" class="mono sub-url"></div></div>
         <div class="actions">
@@ -52,13 +55,53 @@
           <button id="allSubReset" class="btn small ghost" data-t="newLink"></button>
         </div>
       </div>
+
+      <div class="glance" id="glance">
+        <div class="card" id="gNodes"><div class="row-between"><h3><span data-t="gNodesTitle"></span> <span id="gNodesCount" class="pill gray"></span></h3><button class="glink" type="button" data-go="nodes" data-t="gOpen"></button></div><div id="gNodeList"></div></div>
+        <div class="gcol">
+          <div class="card gwarp" id="gWarp"><div class="row-between"><h3>WARP</h3><button class="glink" type="button" data-go="nodes" data-t="gOpen"></button></div><div id="gWarpSt" class="big">—</div><div id="gWarpSub" class="muted small"></div></div>
+          <div class="card gwarp" id="gCountries"><div class="row-between"><h3 data-t="gCountries"></h3><button class="glink" type="button" data-go="nodes" data-t="gOpen"></button></div><div id="gCcSt" class="big">—</div><div id="gCcList" class="gcc"></div></div>
+        </div>
+      </div>
+
+      <div class="card" id="resCard">
+        <div class="row-between"><h3 data-t="resTitle"></h3><span id="srvHost" class="muted small mono"></span></div>
+        <div class="res">
+          <div class="res-gauges">
+            <div class="gauge cpu" id="gCpu"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="50"/><circle class="val" cx="60" cy="60" r="50" pathLength="100"/></svg><div class="gv"><b>—</b><span data-t="cpuLbl"></span><small id="gCpuSub"></small></div></div>
+            <div class="gauge ram" id="gRam"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="50"/><circle class="val" cx="60" cy="60" r="50" pathLength="100"/></svg><div class="gv"><b>—</b><span data-t="ramLbl"></span><small id="gRamSub"></small></div></div>
+            <div class="gauge swap" id="gSwap"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="50"/><circle class="val" cx="60" cy="60" r="50" pathLength="100"/></svg><div class="gv"><b>—</b><span data-t="swapLbl"></span><small></small></div></div>
+            <div class="gauge disk" id="gDisk"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="50"/><circle class="val" cx="60" cy="60" r="50" pathLength="100"/></svg><div class="gv"><b>—</b><span data-t="diskLbl"></span><small></small></div></div>
+          </div>
+          <div class="lchart res-chart"><canvas id="resChart" class="livechart"></canvas><div id="resTip" class="ltip hidden"></div></div>
+        </div>
+        <div class="sysinfo" id="sysinfo"></div>
+      </div>
+
+      <div class="card">
+        <div class="row-between"><h3 data-t="liveTitle"></h3><span class="live-nums"><span class="dl">↓ <span data-t="dlLbl"></span> <b id="liveRx">—</b></span><span class="ul">↑ <span data-t="ulLbl"></span> <b id="liveTx">—</b></span></span></div>
+        <div class="lchart"><canvas id="liveChart" class="livechart"></canvas><div id="liveTip" class="ltip hidden"></div></div>
+        <div class="netsum" id="netSum"></div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h3 data-t="dailyTitle"></h3>
+          <span class="inrow"><span id="dMode" class="inrow"><button class="btn small" data-m="week" data-t="d7"></button><button class="btn small" data-m="month" data-t="dMonthLbl"></button></span>
+            <span id="dNav" class="inrow"><button class="btn small" id="dPrev">‹</button><b id="dMonth" class="mono"></b><button class="btn small" id="dNext">›</button></span></span>
+        </div>
+        <p class="muted" id="dSum"></p>
+        <div id="dailyChart" class="dchart"></div>
+      </div>
+
       <div class="card">
         <h3 data-t="topo"></h3>
         <p class="muted" data-t="topoText"></p>
       </div>
+
       <div class="card">
         <div class="row-between">
-          <div><h3 data-t="coreTitle"></h3><p class="muted" data-t="coreHint"></p></div>
+          <div><h3><span data-t="coreTitle"></span></h3><p data-hint="coreHint"></p></div>
           <div class="actions">
             <input id="verInput" class="small-input" placeholder="latest">
             <input id="mirrorInput" class="small-input" placeholder="mirror zip URL (optional)">
@@ -70,19 +113,12 @@
       </div>
     </section>
 
-    <section id="view-nodes" class="view hidden">
-      <div class="row-between head">
-        <div><h2 data-t="nodes"></h2><p class="muted" data-t="nodesHint"></p></div>
-        <div class="actions"><button id="addNodeBtn" class="btn primary" data-t="addNode"></button></div>
-      </div>
-      <div id="nodeList" class="stack"></div>
-    </section>
-
     <section id="view-inbounds" class="view hidden">
       <div class="row-between head">
-        <div><h2 data-t="inbounds"></h2><p class="muted" data-t="inboundsHint"></p></div>
+        <h2><span data-t="inbounds"></span></h2>
         <div class="actions"><button id="addInboundBtn" class="btn primary" data-t="quick"></button></div>
       </div>
+      <p data-hint="inboundsHint"></p>
       <div id="inboundList" class="stack"></div>
     </section>
 
@@ -93,11 +129,21 @@
       </div>
       <div class="card"><div id="clientList" class="clients" style="margin-top:0;border-top:0"></div></div>
     </section>
+
+    <section id="view-nodes" class="view hidden">
+      <div class="row-between head">
+        <h2><span data-t="nodes"></span></h2>
+        <div class="actions"><button id="addNodeBtn" class="btn primary" data-t="addNode"></button></div>
+      </div>
+      <p data-hint="nodesHint"></p>
+      <div id="nodeList" class="stack"></div>
+    </section>
   </main>
 </div>
 
 <div id="modal" class="modal hidden"><div id="modalCard" class="card modal-card"></div></div>
 <div id="toast" class="toast hidden"></div>
-<script src="app.js"></script>
+<script src="langpick.js?v=0.2.3"></script>
+<script src="app.js?v=0.2.3"></script>
 </body>
 </html>

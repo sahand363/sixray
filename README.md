@@ -6,6 +6,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.2.3
+
+- **New look, same as XRay One:** XRay One's themes (Classic, X1 gold, X1 Violet, X1 Mint; Auto / Light / Dark / Black; high contrast) with the ◐ button, Vazirmatn font, globe language picker (English / فارسی, RTL), mobile bottom menu. Menu in XRay One's order: Dashboard · Inbounds · Clients · Nodes. Theme and language are kept in the browser.
+- **Dashboard:** Xray status/version, SixRay version, clients (inbounds, online), total traffic; nodes, WARP and countries at a glance; server status: CPU / RAM / swap / disk gauges with a live CPU-RAM chart, uptime, load, TCP/UDP connections, IPv4/IPv6, OS; live network speed chart and totals; daily server traffic (7 days / month, kept 62 days in `/etc/sixray/traffic-daily.json`). Read from `/proc`, no new dependencies. Everything else works as before.
+
 ## What's new in v0.2.2
 
 - **Countries now work on IPv6-only nodes.** warp-plus is gone: its own WARP tunnel failed on real IPv6-only nodes (`connection test failed`, so every country showed `connection refused`). Each ticked country now runs **Psiphon itself** (psiphon-tunnel-core, built into the `sixray` binary, nothing extra to download) as `sixray-psiphon@XX.service`, with its own data dir and free local SOCKS/HTTP ports. Psiphon reaches its servers through a local SOCKS inbound of the node's Xray that goes into the node's **working WARP**. Links (`🇩🇪 DE - <inbound>`), traffic counting and the UDP 443 block are unchanged.
@@ -37,6 +42,10 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.2.3**
+- **ظاهر جدید مثل XRay One:** همان تم‌های XRay One (کلاسیک، X1 طلایی، X1 بنفش، X1 نعنایی؛ خودکار / روشن / تاریک / مشکی؛ کنتراست بالا) با دکمه ◐، فونت وزیرمتن، انتخاب زبان (English / فارسی، راست‌به‌چپ) و منوی پایین در موبایل. ترتیب منو مثل XRay One: داشبورد · اینباندها · کاربران · نودها. تم و زبان در همان مرورگر می‌ماند.
+- **داشبورد:** وضعیت و نسخه Xray، نسخه SixRay، کاربران (اینباندها، آنلاین)، ترافیک کل؛ خلاصه نودها، WARP و کشورها؛ وضعیت سرور: CPU / RAM / Swap / دیسک با نمودار زنده، آپتایم، لود، اتصال‌های TCP/UDP، IPv4/IPv6 و سیستم‌عامل؛ نمودار سرعت لحظه‌ای شبکه؛ مصرف روزانه سرور (۷ روز / ماه، ۶۲ روز در `/etc/sixray/traffic-daily.json`). همه از `/proc`، بدون وابستگی جدید. بقیه امکانات مثل قبل است.
 
 **تغییرات v0.2.2**
 - **کشورها روی نود فقط-IPv6 کار می‌کنند.** warp-plus حذف شد؛ تونل WARP خودش روی نود واقعی فقط-IPv6 وصل نمی‌شد (`connection test failed` و برای همه کشورها `connection refused`). حالا برای هر کشور **خود سایفون** (psiphon-tunnel-core، داخل همان فایل `sixray`، بدون دانلود اضافه) با سرویس `sixray-psiphon@XX.service`، پوشه داده جدا و پورت‌های آزاد SOCKS/HTTP اجرا می‌شود و از طریق یک اینباند SOCKS محلی در Xray نود به **همان WARP سالم نود** به سرورهایش وصل می‌شود. لینک‌ها (`🇩🇪 DE - نام اینباند`)، شمارش ترافیک و بستن UDP 443 مثل قبل است.

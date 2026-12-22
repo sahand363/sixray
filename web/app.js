@@ -74,14 +74,86 @@ const verLess = (a, b) => { const x = String(a || '0').split('.').map(Number), y
 const openCC = new Set();
 const date = s => s ? new Date(s*1000).toISOString().slice(0,10) : t('never');
 
+// 0.2.3: XRay One's look (themes, language picker, dashboard)
+Object.assign(T.en, {
+  dash: 'Dashboard', coreStatus: 'Xray status', coreVersion: 'Xray version', running: 'Running', stopped: 'Stopped', notInstalled: 'Not installed',
+  trafficTotal: 'Total traffic', online: 'online',
+  themeT: 'Theme', thPal: 'Colour', thP_classic: 'Classic', thP_x1: 'X1', thP_x1v: 'X1 Violet', thP_x1m: 'X1 Mint', thMode: 'Mode',
+  thM_auto: 'Auto', thM_light: 'Light', thM_dark: 'Dark', thM_black: 'Black', thHc: 'High contrast', langT: 'Language', langQ: 'Search',
+  resTitle: 'Server status', cpuLbl: 'CPU', ramLbl: 'RAM', swapLbl: 'Swap', diskLbl: 'Disk', noSwap: 'no swap',
+  liveTitle: 'Live server traffic', dlLbl: 'Download', ulLbl: 'Upload', dailyTitle: 'Daily server traffic', d7: '7 days', dMonthLbl: 'Month', dSince: 'Counting since',
+  gNodesTitle: 'Nodes', gOpen: 'Open', gCountries: 'Countries', gWarpOn: 'Active', gWarpOff: 'Off', gWarpPart: 'Partly down', gWarpNone: 'No node yet',
+  gWarpSub: '{a} of {b} nodes · IPv4 out via WARP', ccNone: 'No country ticked', ccSub: '{a} of {b} connected',
+  uptime: 'Uptime', loadLbl: 'Load 1 / 5 / 15 min', cpuInfo: 'Processor', conns: 'Connections', netBoot: 'Network since boot', osLbl: 'System', ipv4Lbl: 'IPv4', ipv6Lbl: 'IPv6',
+  sixrayVer: 'SixRay', cores: 'cores', noIPv6: 'no IPv6!', total: 'Total', liveIdle: 'No traffic right now.'
+});
+Object.assign(T.fa, {
+  dash: 'داشبورد', coreStatus: 'وضعیت Xray', coreVersion: 'نسخه Xray', running: 'در حال اجرا', stopped: 'متوقف', notInstalled: 'نصب نیست',
+  trafficTotal: 'ترافیک کل', online: 'آنلاین',
+  themeT: 'تم', thPal: 'رنگ', thP_classic: 'کلاسیک', thP_x1: 'X1', thP_x1v: 'X1 بنفش', thP_x1m: 'X1 نعنایی', thMode: 'حالت',
+  thM_auto: 'خودکار', thM_light: 'روشن', thM_dark: 'تاریک', thM_black: 'مشکی', thHc: 'کنتراست بالا', langT: 'زبان', langQ: 'جستجو',
+  resTitle: 'وضعیت سرور', cpuLbl: 'CPU', ramLbl: 'RAM', swapLbl: 'Swap', diskLbl: 'دیسک', noSwap: 'بدون swap',
+  liveTitle: 'مصرف لحظه‌ای سرور', dlLbl: 'دانلود', ulLbl: 'آپلود', dailyTitle: 'مصرف روزانه سرور', d7: '۷ روز', dMonthLbl: 'ماه', dSince: 'شمارش از',
+  gNodesTitle: 'نودها', gOpen: 'باز کردن', gCountries: 'کشورها', gWarpOn: 'فعال', gWarpOff: 'خاموش', gWarpPart: 'بعضی قطع', gWarpNone: 'هنوز نودی نیست',
+  gWarpSub: '{a} از {b} نود · خروجی IPv4 از WARP', ccNone: 'کشوری انتخاب نشده', ccSub: '{a} از {b} وصل',
+  uptime: 'آپتایم', loadLbl: 'لود ۱ / ۵ / ۱۵ دقیقه', cpuInfo: 'پردازنده', conns: 'اتصال‌ها', netBoot: 'شبکه از زمان روشن شدن', osLbl: 'سیستم', ipv4Lbl: 'IPv4', ipv6Lbl: 'IPv6',
+  sixrayVer: 'SixRay', cores: 'هسته', noIPv6: 'IPv6 ندارد!', total: 'کل', liveIdle: 'الان ترافیکی نیست.'
+});
+const LANGS = [['en', 'English', 'English', false], ['fa', 'فارسی', 'Persian', true]];
+if (!T[lang]) lang = 'en';
+const tf = (k, o) => t(k).replace(/\{(\w+)\}/g, (_, x) => o[x] ?? '');
+
+// a "?" with a short explanation next to a card's or page's title (as in XRay One)
+function qm(key) { return `<span class="qm" tabindex="0" role="note" aria-label="${esc(t(key))}" data-tip="${esc(t(key))}">?</span>`; }
+document.addEventListener('click', e => { const q = e.target.closest('.qm'); if (q) { e.preventDefault(); q.focus(); } });
+function hintify(root) {
+  if (!root || !root.querySelectorAll) return;
+  const els = root.matches && root.matches('[data-hint]') ? [root] : [...root.querySelectorAll('[data-hint]')];
+  els.forEach(el => {
+    const k = el.dataset.hint, box = el.closest('.card, #modalCard, .view'), h = box && box.querySelector(box.matches('.view') ? 'h2' : 'h3');
+    const q = document.createElement('span'); q.className = 'hq'; q.dataset.qm = k; q.innerHTML = qm(k);
+    if (h) { if (!h.querySelector(`[data-qm="${k}"]`)) h.appendChild(q); el.remove(); } else el.replaceWith(q);
+  });
+}
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && hintify(n)))).observe(document.documentElement, { childList: true, subtree: true });
+hintify(document.body);
+
 function applyLang() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t));
-  document.querySelectorAll('.langBtn').forEach(b => b.textContent = lang === 'fa' ? 'English' : 'فارسی');
+  document.querySelectorAll('[data-qm]').forEach(e => e.innerHTML = qm(e.dataset.qm));
+  $('#themeBtn').title = t('themeT');
+  langPickers.forEach(p => p.set(lang, t('langT'), t('langQ')));
 }
-document.querySelectorAll('.langBtn').forEach(b => b.onclick = () => { lang = lang === 'fa' ? 'en' : 'fa'; localStorage.setItem('sixray-lang', lang); applyLang(); render(); });
+const langPickers = [...document.querySelectorAll('.lang-slot')].map(slot => XOLang.mount(slot, LANGS, lang, l => {
+  lang = l; localStorage.setItem('sixray-lang', l); applyLang(); render(); if (daily.last) drawDaily(daily.last); if (srv.last) renderServer(srv.last);
+}, t('langT')));
 
+// ---------- theme picker (palette, mode, high contrast; kept in this browser) ----------
+function renderThemePop() {
+  const c = xoTheme.get(), pop = $('#thPop');
+  pop.innerHTML = `<div class="lbl">${t('thPal')}</div>
+    <div class="thsw">${XO_PALS.map(([k, col]) => `<button type="button" data-pal="${k}" title="${esc(t('thP_' + k))}" class="${c.pal === k && !c.acc ? 'on' : ''}" style="background:${col}"></button>`).join('')}</div>
+    <div class="lbl">${t('thMode')}</div>
+    <div class="thmode">${['auto', 'light', 'dark', 'black'].map(m => `<button type="button" data-mode="${m}" class="${c.mode === m ? 'on' : ''}">${t('thM_' + m)}</button>`).join('')}</div>
+    <div class="throw"><label><input type="checkbox" id="thHc"${c.hc ? ' checked' : ''}> ${t('thHc')}</label></div>`;
+}
+$('#themeBtn').onclick = e => { e.stopPropagation(); const pop = $('#thPop'); if (pop.classList.toggle('hidden')) return; renderThemePop(); };
+$('#thPop').addEventListener('click', e => {
+  e.stopPropagation();
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.pal) xoTheme.set({ pal: b.dataset.pal, acc: '' });
+  else if (b.dataset.mode) xoTheme.set({ mode: b.dataset.mode });
+  renderThemePop();
+});
+$('#thPop').addEventListener('change', e => { if (e.target.id === 'thHc') xoTheme.set({ hc: e.target.checked }); });
+document.addEventListener('click', () => $('#thPop').classList.add('hidden'));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#thPop').classList.add('hidden'); });
+// charts use the theme's colours: draw them again when it changes
+xoTheme.onChange(() => { if (live.pts.length) { drawLive(); drawSpark(); drawRes(); } if (daily.last) drawDaily(daily.last); });
+
+// ---------- api / helpers ----------
 async function api(path, opts = {}) {
   const o = { method: opts.method || 'GET', headers: { 'X-Requested-With': 'sixray' } };
   if (opts.body !== undefined) { o.body = JSON.stringify(opts.body); o.headers['Content-Type'] = 'application/json'; }
@@ -103,7 +175,7 @@ function qr(text, title) {
 function ask(msg) { return confirm(msg); }
 
 // ---------- login ----------
-function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); }
+function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); liveSync(); }
 $('#loginForm').onsubmit = async e => {
   e.preventDefault(); const f = new FormData(e.target);
   try { await api('login', { method: 'POST', body: { user: f.get('user'), pass: f.get('pass') } }); $('#loginErr').textContent = ''; start(); }
@@ -111,9 +183,16 @@ $('#loginForm').onsubmit = async e => {
 };
 $('#logoutBtn').onclick = async () => { await api('logout', { method: 'POST' }).catch(() => {}); showLogin(); };
 
-// ---------- state ----------
-let S = { status: null, nodes: [], inbounds: [], clients: [] }, view = 'dash';
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { view = b.dataset.view; render(); load(); });
+// ---------- state + navigation (the open page lives in the address: #nodes) ----------
+const views = ['dash', 'inbounds', 'clients', 'nodes'];
+let S = { status: null, nodes: [], inbounds: [], clients: [] }, view = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dash';
+function goView(v) {
+  view = views.includes(v) ? v : 'dash';
+  if (location.hash.slice(1) !== view) history.replaceState(null, '', view === 'dash' ? location.pathname + location.search : '#' + view);
+  render(); load();
+}
+document.querySelectorAll('#tabs button, [data-go]').forEach(b => b.onclick = () => { goView(b.dataset.view || b.dataset.go); scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { if (location.hash.slice(1) !== view) goView(location.hash.slice(1)); });
 
 async function load() {
   try {
@@ -122,28 +201,73 @@ async function load() {
     S = { status, nodes, inbounds, clients }; render();
   } catch (e) { if (e.message !== 'login') toast(e.message); }
 }
-function start() { $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); applyLang(); load(); clearInterval(window._lt); window._lt = setInterval(load, 10000); }
+function start() { $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); applyLang(); render(); load(); clearInterval(window._lt); window._lt = setInterval(load, 10000); }
 
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + view));
+  liveSync();
+  if (view === 'dash' && !daily.loaded && !$('#app').classList.contains('hidden')) { daily.loaded = true; loadDaily().catch(() => (daily.loaded = false)); }
   if (!S.status) return;
   renderDash(); renderNodes(); renderInbounds(); renderClients();
 }
 
 // ---------- dashboard ----------
+// a number in a card rolls to its new value instead of jumping
+function countTo(el, text) {
+  const num = s => { const m = /^([\d.]+)(.*)$/.exec(s || ''); return m ? [parseFloat(m[1]), m[2], (m[1].split('.')[1] || '').length] : null; };
+  const a = num(el.textContent), b = num(text);
+  cancelAnimationFrame(el._raf);
+  if (!a || !b || a[1] !== b[1] || a[0] === b[0] || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = text; return; }
+  const t0 = performance.now(), dur = 700;
+  const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = k < 1 ? (a[0] + (b[0] - a[0]) * e).toFixed(b[2]) + b[1] : text; if (k < 1) el._raf = requestAnimationFrame(step); };
+  el._raf = requestAnimationFrame(step);
+}
 function renderDash() {
   const s = S.status, c = s.core || {};
   $('#panelVer').textContent = 'v' + s.version;
   const ok = c.installed && c.active;
-  $('#coreDot').className = 'dot' + (ok ? '' : ' bad'); $('#sDot').className = 'dot' + (ok ? '' : ' bad');
-  $('#sStatus').textContent = c.installed ? (c.active ? t('active') : (c.state || t('off'))) : '—';
-  $('#sVersion').textContent = c.installed ? 'v' + c.version : 'not installed';
-  $('#sPanel').textContent = 'v' + s.version; $('#sIPv6').textContent = s.ipv6 ? 'IPv6 ' + s.ipv6 : 'no IPv6!';
-  $('#sNodes').textContent = s.nodesOnline + ' / ' + s.nodes;
-  $('#sClients').textContent = s.clientsActive + ' / ' + s.clients; $('#sTraffic').textContent = '↑ ' + fmtB(s.up) + '  ↓ ' + fmtB(s.down);
+  $('#coreDot').className = 'dot' + (ok ? '' : ' bad');
+  $('#coreDot').title = 'Xray: ' + (!c.installed ? t('notInstalled') : ok ? t('running') : t('stopped'));
+  $('#sDot').classList.toggle('bad', !ok);
+  $('#sStatus').textContent = !c.installed ? t('notInstalled') : ok ? t('running') : t('stopped');
+  $('#sStatus').style.color = ok ? 'var(--ok)' : 'var(--warn)';
+  $('#sService').textContent = c.installed ? 'sixray-xray · ' + (c.state || '?') : '';
+  $('#sVersion').textContent = c.installed && c.version ? c.version : '—';
+  $('#sPanel').textContent = t('sixrayVer') + ' v' + s.version;
+  countTo($('#sClients'), String(s.clients));
+  $('#sInbounds').textContent = `${s.inbounds} ${t('inbounds')} · ${s.clientsOnline || 0} ${t('online')}`;
+  countTo($('#sTraffic'), fmtB(s.up + s.down));
+  $('#sUpDown').innerHTML = '<bdi dir="ltr">↑ ' + fmtB(s.up) + '</bdi><br><bdi dir="ltr">↓ ' + fmtB(s.down) + '</bdi>';
   $('#allSubUrl').textContent = s.allSub;
   const ae = $('#applyErr'); ae.classList.toggle('hidden', !s.applyError); ae.textContent = s.applyError || '';
+  renderGlance();
+}
+// nodes, WARP and countries at a glance
+function renderGlance() {
+  const ns = S.nodes, now = Date.now() / 1000;
+  const on = ns.filter(n => n.online).length;
+  $('#gNodesCount').textContent = on + ' / ' + ns.length;
+  $('#gNodeList').innerHTML = ns.length ? ns.slice(0, 8).map(n => {
+    const a = n.agent || {}, ready = n.state === 'ready';
+    const st = ready ? `<span class="pill ${n.online ? 'ok' : 'bad'}">${n.online ? t('online') : t('offline')}${n.lastSeen ? ' · ' + ago(n.lastSeen) : ''}</span>` : `<span class="pill gray">${esc(n.state)}</span>`;
+    const w = !n.agent ? '' : `<span class="pill ${a.warpOk ? 'ok' : 'bad'}">WARP</span>`;
+    const cc = (n.countries || []).length ? `<span class="pill gray">${(n.countries || []).map(flag).join('')} ${(n.countries || []).length}</span>` : '';
+    return `<div class="gsrv"><span class="dot ${n.online ? '' : (ready ? 'bad' : 'gray')}"></span><b>${esc(n.name)}</b>
+      <span class="muted small mono">${esc((n.transport || '').toUpperCase())}${n.test && n.test.pingMs ? ' · ' + n.test.pingMs.toFixed(0) + ' ms' : ''}</span><span class="gmeta">${w}${cc}${st}</span></div>`;
+  }).join('') + (ns.length > 8 ? `<div class="muted small">+${ns.length - 8}</div>` : '') : `<p class="muted gempty">${t('noNodes')}</p>`;
+  // WARP: every node's own WARP (IPv4 egress)
+  const withAgent = ns.filter(n => n.agent), wok = withAgent.filter(n => n.agent.warpOk).length;
+  const ws = !withAgent.length ? ['', t('gWarpNone'), true] : wok === withAgent.length ? ['', t('gWarpOn'), false] : wok ? [' bad', t('gWarpPart'), false] : [' bad', t('gWarpOff'), false];
+  $('#gWarpSt').innerHTML = ws[2] ? `<span class="muted">${ws[1]}</span>` : `<span class="sdot${ws[0]}"></span>${ws[1]}`;
+  $('#gWarpSub').textContent = withAgent.length ? tf('gWarpSub', { a: wok, b: withAgent.length }) + (withAgent.length === 1 && withAgent[0].agent.warpIp ? ' · ' + withAgent[0].agent.warpIp : '') : '';
+  // countries (Psiphon) over all nodes
+  const list = [];
+  ns.forEach(n => (n.countries || []).forEach(cc => list.push([cc, ((n.agent && n.agent.cfon) || {})[cc], n.name])));
+  const cok = list.filter(x => x[1] && x[1].ok).length;
+  $('#gCcSt').innerHTML = list.length ? `<span class="sdot${cok ? '' : ' bad'}"></span>${tf('ccSub', { a: cok, b: list.length })}` : `<span class="muted">${t('ccNone')}</span>`;
+  $('#gCcList').innerHTML = list.map(([cc, c, nn]) => `<span class="pill ${!c ? 'gray' : c.ok ? 'ok' : (ccBusy(c) ? 'gray' : 'bad')}" title="${esc(nn)}${c && c.ip ? ' · ' + esc(c.ip) : ''}">${flag(cc)} ${cc}</span>`).join('');
 }
 $('#allSubCopy').onclick = () => copy(S.status.allSub);
 $('#allSubQr').onclick = () => qr(S.status.allSub, t('allSub'));
@@ -155,6 +279,229 @@ $('#coreUpdBtn').onclick = async () => {
   const poll = async () => { const j = await api('core/job'); lg.textContent = j.log; lg.scrollTop = 1e9; if (j.running) setTimeout(poll, 1500); else { toast(j.ok ? 'OK' : 'Failed'); load(); } };
   poll();
 };
+
+// ---------- server status + live charts (polled every 2 s while the dashboard is on screen) ----------
+const live = { pts: [], timer: 0, n: 0 }, srv = { last: null };
+const fmtRate = n => fmtB(n) + '/s';
+function liveWanted() { return view === 'dash' && document.visibilityState === 'visible' && !$('#app').classList.contains('hidden'); }
+function liveSync() {
+  if (liveWanted() && !live.timer) { live.timer = setInterval(liveTick, 2000); liveTick(); }
+  else if (!liveWanted() && live.timer) { clearInterval(live.timer); live.timer = 0; }
+}
+document.addEventListener('visibilitychange', liveSync);
+async function liveTick() {
+  if (live.busy) return; live.busy = true;
+  try {
+    const last = live.pts.length ? live.pts[live.pts.length - 1].t : 0, full = !srv.last || live.n++ % 5 === 0;
+    const r = await api('server?after=' + last + (full ? '' : '&only=points'));
+    if (!last) live.pts = []; // first answer: the server's last 3 minutes
+    live.pts.push(...(r.points || [])); if (live.pts.length > 90) live.pts.splice(0, live.pts.length - 90);
+    const p = live.pts[live.pts.length - 1];
+    if (p) { $('#liveRx').textContent = fmtRate(p.rx); $('#liveTx').textContent = fmtRate(p.tx); }
+    if (full) srv.last = r;
+    drawLive(); drawSpark(); liveRes(); if (full) renderServer(r);
+  } catch (e) { /* login or network: the 10 s loop reports it */ }
+  live.busy = false;
+}
+function fmtUp(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return lang === 'fa' ? (d ? d + ' روز ' : '') + h + ' ساعت ' + (d ? '' : m + ' دقیقه') : (d ? d + 'd ' : '') + h + 'h ' + (d ? '' : m + 'm');
+}
+function renderServer(r) {
+  const g = (el, pct, sub) => {
+    const v = Math.max(0, Math.min(100, pct || 0));
+    el.querySelector('.val').style.strokeDasharray = `${v} 100`;
+    el.querySelector('b').textContent = (v < 10 ? v.toFixed(1) : Math.round(v)) + '%';
+    el.classList.toggle('hot', v >= 90);
+    if (sub != null) el.querySelector('small').textContent = sub;
+  };
+  if (r.swapT) g($('#gSwap'), r.swap / r.swapT * 100, memPair(r.swap, r.swapT));
+  else { g($('#gSwap'), 0, t('noSwap')); $('#gSwap b').textContent = '—'; }
+  if (r.diskT) g($('#gDisk'), r.disk / r.diskT * 100, memPair(r.disk, r.diskT));
+  $('#gCpuSub').textContent = r.cores ? r.cores + ' ' + t('cores') : '';
+  $('#gCpu').title = (r.cores || '?') + '× ' + (r.cpuModel || '');
+  $('#srvHost').textContent = r.host || '';
+  const load = (r.load || []).map(x => x.toFixed(2)).join(' · ') || '—';
+  const items = [
+    [t('uptime'), r.uptime ? fmtUp(r.uptime) : '—'],
+    [t('loadLbl'), load],
+    [t('conns'), `TCP ${r.tcp ?? '—'} · UDP ${r.udp ?? '—'}`],
+    [t('ipv4Lbl'), esc(r.ipv4 || '—'), r.ipv4 ? 'mono' : ''],
+    [t('ipv6Lbl'), esc(r.ipv6 || t('noIPv6')), r.ipv6 ? 'mono' : ''],
+    [t('osLbl'), esc(r.os || '—')],
+  ];
+  $('#sysinfo').innerHTML = items.map(([k, v, cls]) => `<div><span class="k">${k}</span><span class="v ${cls === 'mono' ? 'mono' : ''}"${cls === 'title' ? ` title="${v}"` : ''}>${v}</span></div>`).join('');
+  $('#netSum').innerHTML = `<span>${t('netBoot')}: <b class="dl">↓ ${fmtB(r.netRx)}</b> · <b class="ul">↑ ${fmtB(r.netTx)}</b></span>`;
+}
+// y-axis scale in KB/MB/GB with round steps (1, 2, 2.5, 5 × 10^n), 4 lines
+function niceScale(max) {
+  const units = [['B', 1], ['KB', 1024], ['MB', 1024 ** 2], ['GB', 1024 ** 3], ['TB', 1024 ** 4]];
+  max = Math.max(max, 1024);
+  let u = units[0]; for (const x of units) if (max >= x[1]) u = x;
+  const v = max / u[1] / 4, p = 10 ** Math.floor(Math.log10(v));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(m => m >= v);
+  const fmt = i => { if (!i) return '0'; const n = step * i; return (Number.isInteger(n) ? n : +n.toFixed(2)) + ' ' + u[0]; };
+  return { top: step * 4 * u[1], ticks: [0, 1, 2, 3, 4].map(i => ({ v: step * i * u[1], label: fmt(i) })) };
+}
+const cDL = () => xoTheme.v('--dl', '#27ae60'), cUL = () => xoTheme.v('--ul', '#e5484d'), cMut = () => xoTheme.v('--muted', '#888');
+function alpha(col, a) {
+  const m = /^#([0-9a-f]{6})$/i.exec(col);
+  if (m) { const n = parseInt(m[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+  return `color-mix(in srgb, ${col} ${Math.round(a * 100)}%, transparent)`;
+}
+function drawLive() {
+  const c = $('#liveChart'), r = devicePixelRatio, W = c.clientWidth, H = c.clientHeight || 150;
+  if (!W) return;
+  c.width = W * r; c.height = H * r; const x = c.getContext('2d'); x.scale(r, r); x.clearRect(0, 0, W, H);
+  const padL = 58, padR = 58, padT = 8, padB = 8, w = W - padL - padR, h = H - padT - padB;
+  const sc = niceScale(Math.max(0, ...live.pts.map(p => Math.max(p.rx, p.tx))));
+  x.font = '11px Vazirmatn, sans-serif'; x.textBaseline = 'middle';
+  for (const tk of sc.ticks) {
+    const Y = padT + h - (tk.v / sc.top) * h;
+    x.strokeStyle = 'rgba(128,128,128,.16)'; x.lineWidth = 1; x.setLineDash(tk.v ? [3, 4] : []); x.beginPath(); x.moveTo(padL, Y); x.lineTo(padL + w, Y); x.stroke();
+    x.fillStyle = cMut(); x.textAlign = 'right'; x.fillText(tk.label + '/s', padL - 6, Y); x.textAlign = 'left'; x.fillText(tk.label + '/s', padL + w + 6, Y);
+  }
+  x.setLineDash([]);
+  const step = w / 89, X = i => padL + w - (live.pts.length - 1 - i) * step, Y = v => padT + h - (v / sc.top) * h;
+  live.geo = { padL, w, step, n: live.pts.length };
+  const path = k => { x.beginPath(); live.pts.forEach((p, i) => {
+    if (!i) return x.moveTo(X(i), Y(p[k]));
+    const px = X(i - 1), py = Y(live.pts[i - 1][k]), cx = (px + X(i)) / 2; x.bezierCurveTo(cx, py, cx, Y(p[k]), X(i), Y(p[k])); }); };
+  const line = (k, col) => {
+    if (!live.pts.length) return;
+    path(k); x.lineTo(X(live.pts.length - 1), padT + h); x.lineTo(X(0), padT + h); x.closePath();
+    const g = x.createLinearGradient(0, padT, 0, padT + h); g.addColorStop(0, alpha(col, .28)); g.addColorStop(1, alpha(col, 0));
+    x.fillStyle = g; x.fill();
+    path(k); x.strokeStyle = col; x.lineWidth = 2; x.lineJoin = 'round'; x.shadowColor = alpha(col, .45); x.shadowBlur = 8; x.stroke(); x.shadowBlur = 0;
+    const last = live.pts[live.pts.length - 1]; x.beginPath(); x.arc(X(live.pts.length - 1), Y(last[k]), 3, 0, 7); x.fillStyle = col; x.fill();
+  };
+  line('rx', cDL()); line('tx', cUL());
+  if (live.hover != null && live.pts[live.hover]) {
+    const hx = X(live.hover); x.strokeStyle = 'rgba(128,128,128,.5)'; x.lineWidth = 1; x.beginPath(); x.moveTo(hx, padT); x.lineTo(hx, padT + h); x.stroke();
+    for (const [k, col] of [['rx', cDL()], ['tx', cUL()]]) { x.beginPath(); x.arc(hx, Y(live.pts[live.hover][k]), 4, 0, 7); x.fillStyle = col; x.fill(); }
+  }
+}
+// hover on a chart: a line and the values at that moment
+function chartHover(canvas, tipEl, geoKey, hoverKey, draw, html) {
+  const off = () => { live[hoverKey] = null; tipEl.classList.add('hidden'); if (live.pts.length) draw(); };
+  canvas.addEventListener('mousemove', e => {
+    const g = live[geoKey]; if (!g || !g.n) return off();
+    const rc = canvas.getBoundingClientRect(), mx = e.clientX - rc.left;
+    const i = Math.round(g.n - 1 - (g.padL + g.w - mx) / g.step);
+    if (i < 0 || i >= g.n || mx < g.padL || mx > g.padL + g.w) return off();
+    live[hoverKey] = i; draw();
+    const ago = (g.n - 1 - i) * 2;
+    tipEl.innerHTML = html((g.pts || live.pts)[i]) + (ago ? ` <span class="muted">−${ago}s</span>` : '');
+    tipEl.classList.remove('hidden');
+    const tx = Math.min(Math.max(mx - tipEl.offsetWidth / 2, 0), rc.width - tipEl.offsetWidth); tipEl.style.left = tx + 'px';
+  });
+  canvas.addEventListener('mouseleave', off);
+}
+chartHover($('#liveChart'), $('#liveTip'), 'geo', 'hover', drawLive, p => `<span class="dl">↓ ${fmtRate(p.rx)}</span> · <span class="ul">↑ ${fmtRate(p.tx)}</span>`);
+// small total-speed line in the traffic card
+function drawSpark() {
+  const c = $('#sSpark'); if (!c || !c.clientWidth) return;
+  const r = devicePixelRatio, W = c.clientWidth, H = c.clientHeight; c.width = W * r; c.height = H * r;
+  const x = c.getContext('2d'); x.scale(r, r);
+  const pts = live.pts.slice(-40).map(p => p.rx + p.tx); if (pts.length < 2) return;
+  const mx = Math.max(1, ...pts), X = i => (i / (pts.length - 1)) * W, Y = v => H - 2 - (v / mx) * (H - 4);
+  x.beginPath(); pts.forEach((v, i) => (i ? x.lineTo(X(i), Y(v)) : x.moveTo(X(i), Y(v))));
+  const col = xoTheme.v('--accent', '#2f6f5e'); x.strokeStyle = col; x.lineWidth = 1.6; x.lineJoin = 'round'; x.stroke();
+  x.lineTo(W, H); x.lineTo(0, H); x.closePath(); const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, alpha(col, .25)); g.addColorStop(1, alpha(col, 0)); x.fillStyle = g; x.fill();
+}
+addEventListener('resize', () => { if (live.pts.length) { drawLive(); drawSpark(); drawRes(); } });
+// CPU / RAM gauges and chart, from the same points
+const cCPU = () => xoTheme.v('--cpu', '#3d8bfd'), cRAM = () => xoTheme.v('--ram', '#f0902a');
+const memPct = p => (p.memT ? (p.mem / p.memT) * 100 : 0);
+function memPair(u, tot) {
+  const [n, d] = tot >= 1024 ** 3 ? ['GB', 1024 ** 3] : ['MB', 1024 ** 2];
+  const f = v => { v /= d; return v >= 100 ? Math.round(v) : v.toFixed(1); };
+  return `${f(u)} / ${f(tot)} ${n}`;
+}
+function liveRes() {
+  const d = live.pts[live.pts.length - 1]; if (!d) return;
+  const gauge = (el, pct, sub) => {
+    const v = Math.max(0, Math.min(100, pct || 0));
+    el.querySelector('.val').style.strokeDasharray = `${v} 100`;
+    el.querySelector('b').textContent = (v < 10 ? v.toFixed(1) : Math.round(v)) + '%';
+    el.classList.toggle('hot', v >= 90);
+    if (sub != null) el.querySelector('small').textContent = sub;
+  };
+  gauge($('#gCpu'), d.cpu);
+  if (d.memT) gauge($('#gRam'), memPct(d), memPair(d.mem, d.memT));
+  drawRes();
+}
+function drawRes() {
+  const c = $('#resChart'), r = devicePixelRatio, W = c.clientWidth, H = c.clientHeight || 150;
+  if (!W) return;
+  const pts = live.pts.filter(p => p.memT);
+  c.width = W * r; c.height = H * r; const x = c.getContext('2d'); x.scale(r, r); x.clearRect(0, 0, W, H);
+  const padL = 40, padR = 40, padT = 8, padB = 8, w = W - padL - padR, h = H - padT - padB;
+  x.font = '11px Vazirmatn, sans-serif'; x.textBaseline = 'middle';
+  for (const v of [0, 25, 50, 75, 100]) {
+    const Y = padT + h - (v / 100) * h;
+    x.strokeStyle = 'rgba(128,128,128,.16)'; x.lineWidth = 1; x.setLineDash(v ? [3, 4] : []); x.beginPath(); x.moveTo(padL, Y); x.lineTo(padL + w, Y); x.stroke();
+    x.fillStyle = cMut(); x.textAlign = 'right'; x.fillText(v + '%', padL - 6, Y); x.textAlign = 'left'; x.fillText(v + '%', padL + w + 6, Y);
+  }
+  x.setLineDash([]);
+  const step = w / 89, X = i => padL + w - (pts.length - 1 - i) * step, Y = v => padT + h - (Math.max(0, Math.min(100, v)) / 100) * h;
+  live.rgeo = { padL, w, step, n: pts.length, pts };
+  const val = { cpu: p => p.cpu || 0, ram: memPct };
+  const path = f => { x.beginPath(); pts.forEach((p, i) => {
+    if (!i) return x.moveTo(X(i), Y(f(p)));
+    const px = X(i - 1), py = Y(f(pts[i - 1])), cx = (px + X(i)) / 2; x.bezierCurveTo(cx, py, cx, Y(f(p)), X(i), Y(f(p))); }); };
+  const line = (f, col) => {
+    if (!pts.length) return;
+    path(f); x.lineTo(X(pts.length - 1), padT + h); x.lineTo(X(0), padT + h); x.closePath();
+    const g = x.createLinearGradient(0, padT, 0, padT + h); g.addColorStop(0, alpha(col, .24)); g.addColorStop(1, alpha(col, 0));
+    x.fillStyle = g; x.fill();
+    path(f); x.strokeStyle = col; x.lineWidth = 2; x.lineJoin = 'round'; x.shadowColor = alpha(col, .45); x.shadowBlur = 8; x.stroke(); x.shadowBlur = 0;
+    const last = pts[pts.length - 1]; x.beginPath(); x.arc(X(pts.length - 1), Y(f(last)), 3, 0, 7); x.fillStyle = col; x.fill();
+  };
+  line(val.ram, cRAM()); line(val.cpu, cCPU());
+  if (live.rhover != null && pts[live.rhover]) {
+    const hx = X(live.rhover); x.strokeStyle = 'rgba(128,128,128,.5)'; x.lineWidth = 1; x.beginPath(); x.moveTo(hx, padT); x.lineTo(hx, padT + h); x.stroke();
+    for (const [f, col] of [[val.cpu, cCPU()], [val.ram, cRAM()]]) { x.beginPath(); x.arc(hx, Y(f(pts[live.rhover])), 4, 0, 7); x.fillStyle = col; x.fill(); }
+  }
+}
+chartHover($('#resChart'), $('#resTip'), 'rgeo', 'rhover', drawRes, p => `<span class="cpu">CPU ${(p.cpu || 0).toFixed(1)}%</span> · <span class="ram">RAM ${Math.round(memPct(p))}%${p.memT ? ` (${fmtB(p.mem)})` : ''}</span>`);
+
+// daily server traffic (week or month)
+const daily = { month: '', mode: localStorage.getItem('sixray-daily') || 'month' };
+async function loadDaily(shift) {
+  if (shift && daily.month) { const [y, m] = daily.month.split('-').map(Number); const d = new Date(y, m - 1 + shift, 1); daily.month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  const wk = daily.mode === 'week';
+  document.querySelectorAll('#dMode button').forEach(b => b.classList.toggle('primary', b.dataset.m === daily.mode));
+  $('#dNav').classList.toggle('hidden', wk);
+  const r = await api('traffic/daily' + (wk ? '?days=7' : daily.month ? '?month=' + daily.month : ''));
+  if (!wk) { daily.month = r.month; $('#dMonth').textContent = r.month; }
+  daily.last = r; drawDaily(r);
+}
+function drawDaily(r) {
+  const DL = cDL(), UL = cUL();
+  const bd = v => `<bdi dir="ltr">${v}</bdi>`;
+  $('#dSum').innerHTML = `<span style="color:${DL}">↓ ${t('dlLbl')} ${bd(fmtB(r.rx))}</span> · <span style="color:${UL}">↑ ${t('ulLbl')} ${bd(fmtB(r.tx))}</span> · ${t('total')} ${bd(fmtB(r.rx + r.tx))}` + (r.since ? ` · ${t('dSince')} ${bd(r.since)}` : '');
+  const W = 760, H = 230, padL = 62, padR = 8, padT = 10, padB = 24, w = W - padL - padR, h = H - padT - padB;
+  const sc = niceScale(Math.max(0, ...r.days.map(d => d.rx + d.tx))), n = r.days.length, slot = w / n;
+  const bw = Math.min(slot * 0.62, 34);
+  let g = `<defs><linearGradient id="gDl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${DL}"/><stop offset="1" stop-color="${DL}" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="gUl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${UL}"/><stop offset="1" stop-color="${UL}" stop-opacity=".7"/></linearGradient></defs>`;
+  g += sc.ticks.map(tk => { const Y = padT + h - (tk.v / sc.top) * h;
+    return `<line x1="${padL}" x2="${W - padR}" y1="${Y}" y2="${Y}" stroke="rgba(128,128,128,.18)"${tk.v ? ' stroke-dasharray="3 4"' : ''}/><text x="${padL - 6}" y="${Y + 4}" text-anchor="end" class="ax">${tk.label}</text>`; }).join('');
+  g += r.days.map((d, i) => {
+    const cx = padL + slot * i + slot / 2, hr = (d.rx / sc.top) * h, ht = (d.tx / sc.top) * h, today = d.date === r.today;
+    const yb = padT + h - hr, rad = Math.min(4, bw / 3);
+    return `<g><title>${d.date}\n↓ ${t('dlLbl')} ${fmtB(d.rx)}\n↑ ${t('ulLbl')} ${fmtB(d.tx)}</title>
+      <rect x="${cx - slot / 2}" y="${padT}" width="${slot}" height="${h}" fill="${today ? 'rgba(128,128,128,.10)' : 'transparent'}"/>
+      ${hr > 0 ? `<rect class="b" x="${cx - bw / 2}" y="${yb}" width="${bw}" height="${hr}" rx="${ht > 0.5 ? 0 : rad}" fill="url(#gDl)"/>` : ''}
+      ${ht > 0 ? `<path class="b" d="M${cx - bw / 2},${yb}v${-Math.max(0, ht - rad)}q0,${-rad} ${rad},${-rad}h${bw - 2 * rad}q${rad},0 ${rad},${rad}v${Math.max(0, ht - rad)}z" fill="url(#gUl)"/>` : ''}
+      <text x="${cx}" y="${H - 7}" text-anchor="middle" class="ax${today ? ' today' : ''}">${d.day}</text></g>`;
+  }).join('');
+  $('#dailyChart').innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
+}
+$('#dPrev').onclick = () => loadDaily(-1).catch(e => toast(e.message)); $('#dNext').onclick = () => loadDaily(1).catch(e => toast(e.message));
+document.querySelectorAll('#dMode button').forEach(b => b.onclick = () => { daily.mode = b.dataset.m; localStorage.setItem('sixray-daily', daily.mode); loadDaily().catch(e => toast(e.message)); });
+setInterval(() => { if (view === 'dash' && daily.loaded && document.visibilityState === 'visible' && !$('#app').classList.contains('hidden')) loadDaily().catch(() => {}); }, 60000);
 
 // ---------- nodes ----------
 function nodeCard(n) {
@@ -314,7 +661,7 @@ $('#addNodeBtn').onclick = () => {
   m.querySelector('#nf').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     const body = { method, name: f.get('name'), ipv6: f.get('ipv6') || '', sshPort: +f.get('sshPort') || 22, sshUser: f.get('sshUser'), password: f.get('password'), transport: f.get('transport'), sni: f.get('sni'), ipv4Block: !!f.get('ipv4Block') };
-    try { const r = await api('nodes', { method: 'POST', body }); view = 'nodes'; if (method === 'ssh') followLog(r.id); else { closeModal(); } load(); }
+    try { const r = await api('nodes', { method: 'POST', body }); goView('nodes'); if (method === 'ssh') followLog(r.id); else { closeModal(); } load(); }
     catch (er) { m.querySelector('#nfErr').textContent = er.message; }
   };
 };
@@ -435,6 +782,7 @@ function clientForm(c) {
   };
 }
 $('#addClientBtn').onclick = () => clientForm(null);
+
 
 applyLang();
 api('status').then(s => { S.status = s; start(); }).catch(() => showLogin());

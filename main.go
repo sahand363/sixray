@@ -18,7 +18,7 @@ import (
 	"golang.org/x/term"
 )
 
-var version = "0.2.2"
+var version = "0.2.3"
 
 func dataDir() string {
 	if d := os.Getenv("SIXRAY_DIR"); d != "" {
@@ -137,6 +137,7 @@ func serve(dir string) {
 		}()
 	}
 	go app.statsLoop()
+	startSampler(dir)
 	// 0.2.0/0.2.1 cached warp-plus here for the nodes; not used any more
 	if old, _ := filepath.Glob(filepath.Join(dir, "cache", "warp-plus-*")); len(old) > 0 {
 		for _, p := range old {
