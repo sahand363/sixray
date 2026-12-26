@@ -168,6 +168,8 @@ type State struct {
 	Clients   []*Client  `json:"clients"`
 	AllToken  string     `json:"allToken"`
 	StatsPort int        `json:"statsPort"`
+	// link to SubMaster (since 0.3.0, smnode.go)
+	SMNode SMNodeSettings `json:"smNode,omitempty"`
 }
 
 func (s *State) Node(id string) *Node {

@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#f6f5f2">
 <title>SixRay</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
-<script src="theme.js?v=0.2.3"></script>
-<link rel="stylesheet" href="style.css?v=0.2.3">
+<script src="theme.js?v=0.3.0"></script>
+<link rel="stylesheet" href="style.css?v=0.3.0">
 </head>
 <body>
 <div id="login" class="login hidden">
@@ -94,6 +94,12 @@
         <div id="dailyChart" class="dchart"></div>
       </div>
 
+      <div class="card" id="smCard">
+        <div class="row-between"><h3><span data-t="smT"></span></h3><span id="smPill"></span></div>
+        <p data-hint="smHint"></p>
+        <div id="smBody"></div>
+      </div>
+
       <div class="card">
         <h3 data-t="topo"></h3>
         <p class="muted" data-t="topoText"></p>
@@ -143,7 +149,7 @@
 
 <div id="modal" class="modal hidden"><div id="modalCard" class="card modal-card"></div></div>
 <div id="toast" class="toast hidden"></div>
-<script src="langpick.js?v=0.2.3"></script>
-<script src="app.js?v=0.2.3"></script>
+<script src="langpick.js?v=0.3.0"></script>
+<script src="app.js?v=0.3.0"></script>
 </body>
 </html>

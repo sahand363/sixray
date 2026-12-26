@@ -201,7 +201,7 @@ async function load() {
     S = { status, nodes, inbounds, clients }; render();
   } catch (e) { if (e.message !== 'login') toast(e.message); }
 }
-function start() { $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); applyLang(); render(); load(); clearInterval(window._lt); window._lt = setInterval(load, 10000); }
+function start() { $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); applyLang(); render(); load(); setTimeout(loadSM, 0); clearInterval(window._lt); window._lt = setInterval(load, 10000); }
 
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
@@ -210,6 +210,7 @@ function render() {
   if (view === 'dash' && !daily.loaded && !$('#app').classList.contains('hidden')) { daily.loaded = true; loadDaily().catch(() => (daily.loaded = false)); }
   if (!S.status) return;
   renderDash(); renderNodes(); renderInbounds(); renderClients();
+  if (SM) renderSM();
 }
 
 // ---------- dashboard ----------
@@ -786,3 +787,44 @@ $('#addClientBtn').onclick = () => clientForm(null);
 
 applyLang();
 api('status').then(s => { S.status = s; start(); }).catch(() => showLogin());
+
+// ---------- SubMaster node (v0.3.0) ----------
+Object.assign(T.en, {
+  smT: 'SubMaster', smHint: 'Connect this panel to SubMaster as a node. SubMaster may only make clients named sm-… on the inbounds you tick here (with their country links); it cannot see or change anything else. SubMaster can be on this server or another one.',
+  smCode: 'Pairing code from SubMaster (Nodes → Add)', smOn: 'Connected to SubMaster', smOff: 'Off', smConnected: 'Connected', smNotConn: 'Not connected', smShared: 'Inbounds SubMaster may use',
+  smNoIb: 'No enabled inbounds yet.', smSave: 'Save', smForget: 'Remove code', smForgetQ: 'Remove the code? SubMaster loses this node; its sm- clients stay here.', smClients: 'sm- clients', smLast: 'Last command', smTarget: 'SubMaster', smChange: 'Change code', smLink: 'Turn on'
+});
+Object.assign(T.fa, {
+  smT: 'ساب‌مستر', smHint: 'اتصال این پنل به ساب‌مستر به‌عنوان نود. ساب‌مستر فقط می‌تواند کلاینت‌هایی با نام sm-… روی اینباندهایی که اینجا تیک می‌زنید بسازد (با لینک کشورها)؛ هیچ چیز دیگری را نمی‌بیند و تغییر نمی‌دهد. ساب‌مستر می‌تواند روی همین سرور یا سرور دیگری باشد.',
+  smCode: 'کد اتصال از ساب‌مستر (نودها ← افزودن)', smOn: 'اتصال به ساب‌مستر', smOff: 'خاموش', smConnected: 'وصل است', smNotConn: 'وصل نیست', smShared: 'اینباندهایی که ساب‌مستر می‌تواند استفاده کند',
+  smNoIb: 'هنوز اینباند فعالی نیست.', smSave: 'ذخیره', smForget: 'حذف کد', smForgetQ: 'کد حذف شود؟ ساب‌مستر این نود را از دست می‌دهد؛ کلاینت‌های sm- اینجا می‌مانند.', smClients: 'کلاینت‌های sm-', smLast: 'آخرین دستور', smTarget: 'ساب‌مستر', smChange: 'تغییر کد', smLink: 'روشن کردن'
+});
+var SM = null, smEditing = false, smDirty = false; // var: render() may run before this line
+async function loadSM(force) { try { SM = await api('smnode'); renderSM(force); } catch (e) { if (e.message !== 'login') console.warn(e); } }
+function renderSM(force) {
+  if (!SM || !$('#smBody')) return;
+  const st = SM.status || {};
+  $('#smPill').innerHTML = !SM.paired ? '' : !SM.on ? `<span class="pill gray">${t('smOff')}</span>` : st.connected ? `<span class="pill ok">${t('smConnected')}</span>` : `<span class="pill bad">${t('smNotConn')}</span>`;
+  const body = $('#smBody');
+  if (!force && (smDirty || body.contains(document.activeElement))) return; // keep what the admin is typing / ticking
+  const ibs = SM.inbounds || [];
+  const codeBox = !SM.paired || smEditing
+    ? `<label><span>${t('smCode')}</span><input id="smCode" dir="ltr" autocomplete="off" placeholder="smn1.…"></label>`
+    : `<p class="muted small">${t('smTarget')}: <bdi dir="ltr">${esc(SM.target)}</bdi> · ${t('smClients')}: ${SM.clients}${st.lastCmd ? ' · ' + t('smLast') + ': <bdi dir="ltr">' + esc(st.lastCmd) + '</bdi> ' + ago(st.cmdAt) : ''}</p>${SM.on && !st.connected && st.lastErr ? `<p class="err small">${esc(st.lastErr)}</p>` : ''}`;
+  body.innerHTML = `${codeBox}
+    ${SM.paired && !smEditing ? `<label class="pitem"><input type="checkbox" id="smOn"${SM.on ? ' checked' : ''}> <span>${t('smOn')}</span></label>` : ''}
+    <h4 class="small" style="margin:12px 0 6px">${t('smShared')}</h4>
+    <div class="stack" style="gap:4px">${ibs.length ? ibs.map(i => `<label class="pitem"><input type="checkbox" class="smIb" value="${esc(i.id)}"${i.shared ? ' checked' : ''}> <span>${esc(i.name)} <bdi dir="ltr" class="muted small">${esc(i.protocol)} ${i.port} ${esc(i.network)}/${esc(i.security)}</bdi>${i.exit ? ' <span class="pill gray">' + esc(i.exit) + '</span>' : ''}</span></label>`).join('') : `<p class="muted small">${t('smNoIb')}</p>`}</div>
+    <div class="actions" style="margin-top:12px"><button class="btn primary" id="smSave">${t('smSave')}</button>${SM.paired ? `<button class="btn ghost" id="smChg">${smEditing ? t('cancel') : t('smChange')}</button><button class="btn ghost danger" id="smDel">${t('smForget')}</button>` : ''}</div>`;
+  smEditing = !!body.querySelector('#smCode') && SM.paired;
+  body.oninput = body.onchange = () => { smDirty = true; };
+  body.querySelector('#smSave').onclick = async () => {
+    const b = { shared: [...body.querySelectorAll('.smIb:checked')].map(x => x.value) };
+    const c = body.querySelector('#smCode'); if (c && c.value.trim()) b.code = c.value.trim();
+    const on = body.querySelector('#smOn'); if (on) b.on = on.checked;
+    try { SM = await api('smnode', { method: 'POST', body: b }); smEditing = false; smDirty = false; toast('✓'); renderSM(true); setTimeout(loadSM, 3000); } catch (er) { toast(er.message, 4500); }
+  };
+  const chg = body.querySelector('#smChg'); if (chg) chg.onclick = () => { smEditing = !smEditing; smDirty = false; renderSM(true); };
+  const del = body.querySelector('#smDel'); if (del) del.onclick = async () => { if (!ask(t('smForgetQ'))) return; try { SM = await api('smnode', { method: 'POST', body: { code: '' } }); smEditing = false; smDirty = false; renderSM(true); } catch (er) { toast(er.message); } };
+}
+setInterval(() => { if (view === 'dash' && document.visibilityState === 'visible' && !$('#app').classList.contains('hidden')) loadSM(); }, 10000);

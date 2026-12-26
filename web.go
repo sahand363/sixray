@@ -336,6 +336,8 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("PUT "+p+"api/clients/{id}", a.api(a.handleClientEdit))
 	mux.HandleFunc("DELETE "+p+"api/clients/{id}", a.api(a.handleClientDelete))
 	mux.HandleFunc("POST "+p+"api/sub/reset", a.api(a.handleAllSubReset))
+	mux.HandleFunc("GET "+p+"api/smnode", a.api(a.handleSMNodeGet))
+	mux.HandleFunc("POST "+p+"api/smnode", a.api(a.handleSMNodeSet))
 
 	mux.HandleFunc("GET "+p+"sub/{token}", a.handleSub)
 	mux.HandleFunc("GET "+p+"dl/{token}/{file}", a.handleMirror)

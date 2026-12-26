@@ -6,6 +6,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.3.0
+
+- **SubMaster node:** Dashboard → SubMaster: paste the pairing code from SubMaster (Nodes → Add) and tick the inbounds SubMaster may use. SubMaster can then make, renew, pause and delete only clients named `sm-…` on those inbounds (with their country links); nothing else in SixRay is visible to it or changed. Limits and expiry are enforced by SixRay as for any client. SixRay connects out to SubMaster, so SubMaster can be on this same server or another one (no port to share, no service touched). The changes of one poll are written to SixRay's Xray in one go.
+- Includes v0.2.3 (new look) below.
+
 ## What's new in v0.2.3
 
 - **New look, same as XRay One:** XRay One's themes (Classic, X1 gold, X1 Violet, X1 Mint; Auto / Light / Dark / Black; high contrast) with the ◐ button, Vazirmatn font, globe language picker (English / فارسی, RTL), mobile bottom menu. Menu in XRay One's order: Dashboard · Inbounds · Clients · Nodes. Theme and language are kept in the browser.
