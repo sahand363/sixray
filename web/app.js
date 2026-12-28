@@ -127,7 +127,7 @@ function applyLang() {
   langPickers.forEach(p => p.set(lang, t('langT'), t('langQ')));
 }
 const langPickers = [...document.querySelectorAll('.lang-slot')].map(slot => XOLang.mount(slot, LANGS, lang, l => {
-  lang = l; localStorage.setItem('sixray-lang', l); applyLang(); render(); if (daily.last) drawDaily(daily.last); if (srv.last) renderServer(srv.last);
+  lang = l; localStorage.setItem('sixray-lang', l); applyLang(); render(); if (daily.last) drawDaily(daily.last); if (usage.last) drawDaily(usage.last, UOPT); if (srv.last) renderServer(srv.last);
 }, t('langT')));
 
 // ---------- theme picker (palette, mode, high contrast; kept in this browser) ----------
@@ -151,7 +151,7 @@ $('#thPop').addEventListener('change', e => { if (e.target.id === 'thHc') xoThem
 document.addEventListener('click', () => $('#thPop').classList.add('hidden'));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#thPop').classList.add('hidden'); });
 // charts use the theme's colours: draw them again when it changes
-xoTheme.onChange(() => { if (live.pts.length) { drawLive(); drawSpark(); drawRes(); } if (daily.last) drawDaily(daily.last); });
+xoTheme.onChange(() => { if (live.pts.length) { drawLive(); drawSpark(); drawRes(); } if (daily.last) drawDaily(daily.last); if (usage.last) drawDaily(usage.last, UOPT); });
 
 // ---------- api / helpers ----------
 async function api(path, opts = {}) {
@@ -208,6 +208,7 @@ function render() {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + view));
   liveSync();
   if (view === 'dash' && !daily.loaded && !$('#app').classList.contains('hidden')) { daily.loaded = true; loadDaily().catch(() => (daily.loaded = false)); }
+  if (view === 'dash' && !usage.loaded && !$('#app').classList.contains('hidden')) { usage.loaded = true; loadUsage().catch(() => (usage.loaded = false)); }
   if (!S.status) return;
   renderDash(); renderNodes(); renderInbounds(); renderClients();
   if (SM) renderSM();
@@ -478,15 +479,16 @@ async function loadDaily(shift) {
   if (!wk) { daily.month = r.month; $('#dMonth').textContent = r.month; }
   daily.last = r; drawDaily(r);
 }
-function drawDaily(r) {
+function drawDaily(r, o) {
+  o = o || { sum: '#dSum', chart: '#dailyChart', g: 'gD' };
   const DL = cDL(), UL = cUL();
   const bd = v => `<bdi dir="ltr">${v}</bdi>`;
-  $('#dSum').innerHTML = `<span style="color:${DL}">↓ ${t('dlLbl')} ${bd(fmtB(r.rx))}</span> · <span style="color:${UL}">↑ ${t('ulLbl')} ${bd(fmtB(r.tx))}</span> · ${t('total')} ${bd(fmtB(r.rx + r.tx))}` + (r.since ? ` · ${t('dSince')} ${bd(r.since)}` : '');
+  $(o.sum).innerHTML = `<span style="color:${DL}">↓ ${t('dlLbl')} ${bd(fmtB(r.rx))}</span> · <span style="color:${UL}">↑ ${t('ulLbl')} ${bd(fmtB(r.tx))}</span> · ${t('total')} ${bd(fmtB(r.rx + r.tx))}` + (r.since ? ` · ${t('dSince')} ${bd(r.since)}` : '');
   const W = 760, H = 230, padL = 62, padR = 8, padT = 10, padB = 24, w = W - padL - padR, h = H - padT - padB;
   const sc = niceScale(Math.max(0, ...r.days.map(d => d.rx + d.tx))), n = r.days.length, slot = w / n;
   const bw = Math.min(slot * 0.62, 34);
-  let g = `<defs><linearGradient id="gDl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${DL}"/><stop offset="1" stop-color="${DL}" stop-opacity=".55"/></linearGradient>
-    <linearGradient id="gUl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${UL}"/><stop offset="1" stop-color="${UL}" stop-opacity=".7"/></linearGradient></defs>`;
+  let g = `<defs><linearGradient id="${o.g}l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${DL}"/><stop offset="1" stop-color="${DL}" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="${o.g}u" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${UL}"/><stop offset="1" stop-color="${UL}" stop-opacity=".7"/></linearGradient></defs>`;
   g += sc.ticks.map(tk => { const Y = padT + h - (tk.v / sc.top) * h;
     return `<line x1="${padL}" x2="${W - padR}" y1="${Y}" y2="${Y}" stroke="rgba(128,128,128,.18)"${tk.v ? ' stroke-dasharray="3 4"' : ''}/><text x="${padL - 6}" y="${Y + 4}" text-anchor="end" class="ax">${tk.label}</text>`; }).join('');
   g += r.days.map((d, i) => {
@@ -494,15 +496,42 @@ function drawDaily(r) {
     const yb = padT + h - hr, rad = Math.min(4, bw / 3);
     return `<g><title>${d.date}\n↓ ${t('dlLbl')} ${fmtB(d.rx)}\n↑ ${t('ulLbl')} ${fmtB(d.tx)}</title>
       <rect x="${cx - slot / 2}" y="${padT}" width="${slot}" height="${h}" fill="${today ? 'rgba(128,128,128,.10)' : 'transparent'}"/>
-      ${hr > 0 ? `<rect class="b" x="${cx - bw / 2}" y="${yb}" width="${bw}" height="${hr}" rx="${ht > 0.5 ? 0 : rad}" fill="url(#gDl)"/>` : ''}
-      ${ht > 0 ? `<path class="b" d="M${cx - bw / 2},${yb}v${-Math.max(0, ht - rad)}q0,${-rad} ${rad},${-rad}h${bw - 2 * rad}q${rad},0 ${rad},${rad}v${Math.max(0, ht - rad)}z" fill="url(#gUl)"/>` : ''}
+      ${hr > 0 ? `<rect class="b" x="${cx - bw / 2}" y="${yb}" width="${bw}" height="${hr}" rx="${ht > 0.5 ? 0 : rad}" fill="url(#${o.g}l)"/>` : ''}
+      ${ht > 0 ? `<path class="b" d="M${cx - bw / 2},${yb}v${-Math.max(0, ht - rad)}q0,${-rad} ${rad},${-rad}h${bw - 2 * rad}q${rad},0 ${rad},${rad}v${Math.max(0, ht - rad)}z" fill="url(#${o.g}u)"/>` : ''}
       <text x="${cx}" y="${H - 7}" text-anchor="middle" class="ax${today ? ' today' : ''}">${d.day}</text></g>`;
   }).join('');
-  $('#dailyChart').innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
+  $(o.chart).innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
 }
 $('#dPrev').onclick = () => loadDaily(-1).catch(e => toast(e.message)); $('#dNext').onclick = () => loadDaily(1).catch(e => toast(e.message));
 document.querySelectorAll('#dMode button').forEach(b => b.onclick = () => { daily.mode = b.dataset.m; localStorage.setItem('sixray-daily', daily.mode); loadDaily().catch(e => toast(e.message)); });
 setInterval(() => { if (view === 'dash' && daily.loaded && document.visibilityState === 'visible' && !$('#app').classList.contains('hidden')) loadDaily().catch(() => {}); }, 60000);
+
+// SixRay's own daily usage (since 0.4.1): what SixRay's clients moved,
+// counted once (Xray's per-user counters), next to the server's NIC total
+const usage = { month: '', mode: localStorage.getItem('sixray-usage') || 'month', loaded: false, last: null };
+const UOPT = { sum: '#uSum', chart: '#usageChart', g: 'gU' };
+async function loadUsage(shift) {
+  if (shift && usage.month) { const [y, m] = usage.month.split('-').map(Number); const d = new Date(y, m - 1 + shift, 1); usage.month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  const wk = usage.mode === 'week';
+  document.querySelectorAll('#uMode button').forEach(b => b.classList.toggle('primary', b.dataset.m === usage.mode));
+  $('#uNav').classList.toggle('hidden', wk);
+  const r = await api('traffic/sixray' + (wk ? '?days=7' : usage.month ? '?month=' + usage.month : ''));
+  if (!wk) { usage.month = r.month; $('#uMonth').textContent = r.month; }
+  usage.last = r; drawDaily(r, UOPT);
+}
+$('#uPrev').onclick = () => loadUsage(-1).catch(e => toast(e.message)); $('#uNext').onclick = () => loadUsage(1).catch(e => toast(e.message));
+document.querySelectorAll('#uMode button').forEach(b => b.onclick = () => { usage.mode = b.dataset.m; localStorage.setItem('sixray-usage', usage.mode); loadUsage().catch(e => toast(e.message)); });
+setInterval(() => { if (view === 'dash' && usage.loaded && document.visibilityState === 'visible' && !$('#app').classList.contains('hidden')) loadUsage().catch(() => {}); }, 60000);
+Object.assign(T.en, {
+  usageTitle: 'Daily SixRay usage',
+  usageHint: "What SixRay's clients downloaded and uploaded through SixRay's own Xray, counted once per byte (country links included). Other programs on the server are not in it.",
+  dailyHint: "Everything that crossed the server's network cards (all programs, not only SixRay). A relay server sees each byte of a user twice: once coming in and once going out to the node, so this total is about twice what the users used. Tunnels and virtual links are not counted again."
+});
+Object.assign(T.fa, {
+  usageTitle: 'مصرف روزانه SixRay',
+  usageHint: 'آنچه کاربران SixRay از طریق Xray خود SixRay دانلود و آپلود کرده‌اند؛ هر بایت یک بار شمرده می‌شود (لینک‌های کشور هم داخلش است). برنامه‌های دیگر سرور در آن نیستند.',
+  dailyHint: 'هر چیزی که از کارت شبکه سرور رد شده (همه برنامه‌ها، نه فقط SixRay). سرور واسط هر بایت کاربر را دو بار می‌بیند: یک بار ورود و یک بار خروج به سمت نود؛ پس این عدد حدوداً دو برابر مصرف کاربران است. تونل‌ها و لینک‌های مجازی دوباره شمرده نمی‌شوند.'
+});
 
 // ---------- nodes ----------
 function nodeCard(n) {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -33,9 +34,33 @@ func TestParseNetDev(t *testing.T) {
 docker0: 5000 1 0 0 0 0 0 0 5000 1 0 0 0 0 0 0
   wgcf: 5000 1 0 0 0 0 0 0 5000 1 0 0 0 0 0 0
 `
-	rx, tx, ok := parseNetDev([]byte(in))
+	rx, tx, ok := parseNetDevWith([]byte(in), nil)
 	if !ok || rx != 1010 || tx != 2020 {
 		t.Fatalf("net %v %v %v", rx, tx, ok)
+	}
+	// 0.4.1: with the NICs known, a tunnel with any name is left out
+	in2 := in + "6to4tun_IR: 300 1 0 0 0 0 0 0 400 1 0 0 0 0 0 0\n he-ipv6: 7 1 0 0 0 0 0 0 7 1 0 0 0 0 0 0\n"
+	if rx, tx, _ := parseNetDevWith([]byte(in2), nil); rx != 1317 || tx != 2427 {
+		t.Fatalf("name filter only: %v %v", rx, tx)
+	}
+	if rx, tx, _ := parseNetDevWith([]byte(in2), map[string]bool{"eth0": true, "ens4": true}); rx != 1010 || tx != 2020 {
+		t.Fatalf("physical only: %v %v", rx, tx)
+	}
+}
+
+func TestUsageLog(t *testing.T) {
+	u := openUsageLog(t.TempDir())
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.Local)
+	u.add(now, 100, 10)
+	u.add(now, 50, 5)
+	u.add(now.AddDate(0, 0, -1), 1, 1)
+	u.add(now, -5, 0)
+	v := u.daily("", 7, now)
+	if v["rx"].(uint64) != 151 || v["tx"].(uint64) != 16 {
+		t.Fatalf("usage %v", v)
+	}
+	if b, err := os.ReadFile(u.file); err != nil || len(b) == 0 {
+		t.Fatalf("usage file not written: %v", err)
 	}
 }
 

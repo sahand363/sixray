@@ -86,12 +86,24 @@
 
       <div class="card">
         <div class="row-between">
-          <h3 data-t="dailyTitle"></h3>
+          <h3><span data-t="dailyTitle"></span></h3>
           <span class="inrow"><span id="dMode" class="inrow"><button class="btn small" data-m="week" data-t="d7"></button><button class="btn small" data-m="month" data-t="dMonthLbl"></button></span>
             <span id="dNav" class="inrow"><button class="btn small" id="dPrev">‹</button><b id="dMonth" class="mono"></b><button class="btn small" id="dNext">›</button></span></span>
         </div>
+        <p data-hint="dailyHint"></p>
         <p class="muted" id="dSum"></p>
         <div id="dailyChart" class="dchart"></div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h3><span data-t="usageTitle"></span></h3>
+          <span class="inrow"><span id="uMode" class="inrow"><button class="btn small" data-m="week" data-t="d7"></button><button class="btn small" data-m="month" data-t="dMonthLbl"></button></span>
+            <span id="uNav" class="inrow"><button class="btn small" id="uPrev">‹</button><b id="uMonth" class="mono"></b><button class="btn small" id="uNext">›</button></span></span>
+        </div>
+        <p data-hint="usageHint"></p>
+        <p class="muted" id="uSum"></p>
+        <div id="usageChart" class="dchart"></div>
       </div>
 
       <div class="card" id="smCard">

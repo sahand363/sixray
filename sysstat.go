@@ -129,9 +129,47 @@ func skipIface(name string) bool {
 	return false
 }
 
-// parseNetDev sums receive and transmit bytes of the real interfaces in
+// physicalIfaces lists the interfaces backed by a device (a real or a
+// paravirtual NIC: /sys/class/net/X/device exists). Tunnels (6to4/sit with
+// any name, GRE, WireGuard, WARP), bridges, VLANs, veth and the like have
+// no device, so traffic that crosses them is not counted a second time on
+// top of the NIC it really leaves through (since 0.4.1; before, only a
+// list of names was skipped, and e.g. an IPv6 tunnel called "6to4tun_IR"
+// or "he-ipv6" was added to eth0). Read again once a minute.
+var physCache struct {
+	mu sync.Mutex
+	at time.Time
+	m  map[string]bool
+}
+
+func physicalIfaces() map[string]bool {
+	physCache.mu.Lock()
+	defer physCache.mu.Unlock()
+	if time.Since(physCache.at) < time.Minute && physCache.m != nil {
+		return physCache.m
+	}
+	m := map[string]bool{}
+	if ents, err := os.ReadDir("/sys/class/net"); err == nil {
+		for _, e := range ents {
+			if _, err := os.Stat(filepath.Join("/sys/class/net", e.Name(), "device")); err == nil {
+				m[e.Name()] = true
+			}
+		}
+	}
+	physCache.m, physCache.at = m, time.Now()
+	return m
+}
+
+// parseNetDev sums receive and transmit bytes of the server's own NICs in
 // /proc/net/dev.
 func parseNetDev(b []byte) (rx, tx uint64, ok bool) {
+	return parseNetDevWith(b, physicalIfaces())
+}
+
+// parseNetDevWith: with a non-empty phys set only those interfaces count;
+// with none known (no /sys, odd containers) every interface whose name is
+// not a known virtual one counts.
+func parseNetDevWith(b []byte, phys map[string]bool) (rx, tx uint64, ok bool) {
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	for sc.Scan() {
 		name, rest, found := strings.Cut(sc.Text(), ":")
@@ -139,7 +177,7 @@ func parseNetDev(b []byte) (rx, tx uint64, ok bool) {
 			continue
 		}
 		name = strings.TrimSpace(name)
-		if skipIface(name) {
+		if skipIface(name) || (len(phys) > 0 && !phys[name]) {
 			continue
 		}
 		f := strings.Fields(rest)
@@ -400,6 +438,11 @@ func (s *sysSampler) points(after int64) []livePoint {
 func (s *sysSampler) daily(month string, n int, now time.Time) map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return dailyView(s.days, s.since, month, n, now)
+}
+
+// dailyView: the rows of one week or month out of a per-day map.
+func dailyView(days map[string]*dayTotal, since, month string, n int, now time.Time) map[string]any {
 	type row struct {
 		Date string `json:"date"`
 		Day  int    `json:"day"`
@@ -411,7 +454,7 @@ func (s *sysSampler) daily(month string, n int, now time.Time) map[string]any {
 	add := func(d time.Time) {
 		k := d.Format("2006-01-02")
 		r := row{Date: k, Day: d.Day()}
-		if v := s.days[k]; v != nil {
+		if v := days[k]; v != nil {
 			r.Rx, r.Tx = v.Rx, v.Tx
 		}
 		srx += r.Rx
@@ -432,7 +475,92 @@ func (s *sysSampler) daily(month string, n int, now time.Time) map[string]any {
 			add(d)
 		}
 	}
-	return map[string]any{"month": month, "today": now.Format("2006-01-02"), "since": s.since, "days": rows, "rx": srx, "tx": stx}
+	return map[string]any{"month": month, "today": now.Format("2006-01-02"), "since": since, "days": rows, "rx": srx, "tx": stx}
+}
+
+// ---------- SixRay's own traffic per day (since 0.4.1) ----------
+
+// usageLog sums what SixRay's clients moved through SixRay's Xray (the
+// per-user uplink/downlink Xray counts, country copies included), per
+// day, in /etc/sixray/usage-daily.json (62 days). Rx = download (to the
+// clients), Tx = upload (from the clients). It is fed by statsLoop.
+type usageLog struct {
+	mu    sync.Mutex
+	file  string
+	days  map[string]*dayTotal
+	since string
+	dirty bool
+	saved time.Time
+}
+
+func openUsageLog(dir string) *usageLog {
+	u := &usageLog{file: filepath.Join(dir, "usage-daily.json"), days: map[string]*dayTotal{}}
+	if b, err := os.ReadFile(u.file); err == nil {
+		var f struct {
+			Since string               `json:"since"`
+			Days  map[string]*dayTotal `json:"days"`
+		}
+		if json.Unmarshal(b, &f) == nil && f.Days != nil {
+			u.days, u.since = f.Days, f.Since
+		}
+	}
+	return u
+}
+
+func (u *usageLog) add(now time.Time, down, up int64) {
+	if down < 0 {
+		down = 0
+	}
+	if up < 0 {
+		up = 0
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if down+up > 0 {
+		day := now.Format("2006-01-02")
+		d := u.days[day]
+		if d == nil {
+			d = &dayTotal{}
+			u.days[day] = d
+		}
+		d.Rx += uint64(down)
+		d.Tx += uint64(up)
+		if u.since == "" {
+			u.since = day
+		}
+		u.dirty = true
+	}
+	if !u.dirty || time.Since(u.saved) < time.Minute {
+		return
+	}
+	keys := make([]string, 0, len(u.days))
+	for k := range u.days {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for len(keys) > 62 {
+		delete(u.days, keys[0])
+		keys = keys[1:]
+	}
+	b, _ := json.Marshal(map[string]any{"since": u.since, "days": u.days})
+	tmp := u.file + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil && os.Rename(tmp, u.file) == nil {
+		u.dirty, u.saved = false, time.Now()
+	}
+}
+
+func (u *usageLog) daily(month string, n int, now time.Time) map[string]any {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return dailyView(u.days, u.since, month, n, now)
+}
+
+func (a *App) handleUsageDaily(w http.ResponseWriter, r *http.Request) {
+	n, _ := strconv.Atoi(r.URL.Query().Get("days"))
+	if n < 0 || n > 62 {
+		n = 7
+	}
+	writeJSON(w, a.usage.daily(r.URL.Query().Get("month"), n, time.Now()))
 }
 
 // ---------- server addresses ----------

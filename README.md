@@ -6,6 +6,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.4.1
+
+- **Server traffic counted more exactly:** only the server's real network cards are counted now (interfaces with a device). Tunnels with any name (6to4/sit such as `6to4tun_IR`, `he-ipv6`, GRE, WireGuard/WARP), bridges, VLANs and container links are no longer added on top of the card they leave through. A ? on the chart explains that a relay server sees each byte of a user twice (in, then out to the node), so the server total is about twice what the users used.
+- **Daily SixRay usage:** a second chart on the Dashboard with what SixRay's clients downloaded and uploaded through SixRay's own Xray, counted once (country links included), per day for 7 days or a month (kept 62 days in `/etc/sixray/usage-daily.json`). It starts counting after this update.
+
 ## What's new in v0.4.0
 
 - **Client folders:** the Clients tab shows your own clients first, then a folder **📦 SubMaster** for the clients SubMaster made and a folder **🧪 Free trials** for its trials (`sm-t-…`). Folders are closed by default and remember open/closed; each header shows how many clients and their total usage.
@@ -59,6 +64,10 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.4.1**
+- **شمارش دقیق‌تر مصرف سرور:** فقط کارت‌های شبکه واقعی سرور شمرده می‌شوند. تونل‌ها با هر اسمی (6to4/sit مثل `6to4tun_IR` یا `he-ipv6`، GRE، WireGuard/WARP)، بریج‌ها، VLANها و لینک کانتینرها دیگر روی کارت شبکه‌ای که ترافیک از آن خارج می‌شود اضافه نمی‌شوند. علامت ? روی نمودار توضیح می‌دهد که سرور واسط هر بایت کاربر را دو بار می‌بیند (ورود، بعد خروج به نود)، پس مصرف کل سرور حدوداً دو برابر مصرف کاربران است.
+- **مصرف روزانه SixRay:** نمودار دوم در داشبورد با دانلود و آپلود کاربران SixRay از طریق Xray خود SixRay، هر بایت یک بار (با لینک‌های کشور)، روزانه برای ۷ روز یا یک ماه (۶۲ روز در `/etc/sixray/usage-daily.json`). شمارش از بعد از همین به‌روزرسانی شروع می‌شود.
 
 **تغییرات v0.4.0**
 - **فولدر کاربران:** در تب کاربران اول کاربران خودتان، بعد فولدر **📦 ساب‌مستر** برای کاربرانی که ساب‌مستر ساخته و فولدر **🧪 تست رایگان** برای تست‌ها (`sm-t-…`). فولدرها پیش‌فرض بسته‌اند و باز یا بسته بودنشان یادش می‌ماند؛ روی هر فولدر تعداد و مجموع مصرف نوشته شده.

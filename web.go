@@ -30,6 +30,7 @@ import (
 var webFS embed.FS
 
 type App struct {
+	usage *usageLog // SixRay's own traffic per day (since 0.4.1)
 	dir   string
 	cfg   PanelConfig
 	store *Store
@@ -72,7 +73,7 @@ func NewApp(dir string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{dir: dir, cfg: LoadPanelConfig(dir), store: st, sessions: map[string]time.Time{}, fails: map[string][]time.Time{}}, nil
+	return &App{usage: openUsageLog(dir), dir: dir, cfg: LoadPanelConfig(dir), store: st, sessions: map[string]time.Time{}, fails: map[string][]time.Time{}}, nil
 }
 
 // ---------- apply ----------
@@ -126,6 +127,16 @@ func (a *App) collectStats() {
 	now := time.Now().Unix()
 	userUp, userDown, nodeUp, nodeDown := splitStats(m)
 	a.markSeen(userUp, userDown)
+	var sumUp, sumDown int64
+	for _, v := range userUp {
+		sumUp += v
+	}
+	for _, v := range userDown {
+		sumDown += v
+	}
+	if a.usage != nil {
+		a.usage.add(time.Now(), sumDown, sumUp)
+	}
 	_ = a.store.Update(func(st *State) error {
 		for _, c := range st.Clients {
 			c.Up += userUp[c.Name]
@@ -304,6 +315,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET "+p+"api/qr", a.api(handleQR))
 	mux.HandleFunc("GET "+p+"api/server", a.api(a.handleServer))
 	mux.HandleFunc("GET "+p+"api/traffic/daily", a.api(a.handleDaily))
+	mux.HandleFunc("GET "+p+"api/traffic/sixray", a.api(a.handleUsageDaily))
 	mux.HandleFunc("POST "+p+"api/core/update", a.api(a.handleCoreUpdate))
 	mux.HandleFunc("GET "+p+"api/core/job", a.api(a.handleCoreJob))
 	mux.HandleFunc("POST "+p+"api/core/restart", a.api(a.handleCoreRestart))
