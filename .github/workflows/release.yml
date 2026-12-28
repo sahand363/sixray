@@ -1,11 +1,14 @@
 name: release
 on:
   push:
+    branches: ["main"]
     tags: ["v*"]
+  pull_request:
 permissions:
   contents: write
 jobs:
-  build:
+  test:
+    # every upload to main (and every pull request): vet + tests only
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,8 +17,19 @@ jobs:
           go-version-file: go.mod
       - name: Vet and test
         run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt needed"; exit 1; }
           go vet ./...
           go test ./...
+  build:
+    # a v* tag: the same checks, then the release files
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - name: Build
         run: |
           mkdir -p dist
