@@ -702,13 +702,13 @@ const PRESETS = [['reality', 'VLESS Reality (TCP)'], ['xhttp-tls', 'VLESS XHTTP 
 // reached through Cloudflare; the Iran server carries none of it
 Object.assign(T.en, {
   cdnDomain: 'Domain (Cloudflare record → node)', cdnCert: 'Certificate (PEM)', cdnKey: 'Private key (PEM)',
-  cdnAddrs: 'Addresses for the links (clean Cloudflare IPs, one per line; empty = the domain)', cdnPort: 'Port (Cloudflare HTTPS port)',
+  cdnAddrs: 'Addresses for the links (clean Cloudflare IPs, one per line; empty = the domain)', cdnPort: 'Port (empty = auto)',
   cdnHint: 'Clients connect to Cloudflare, Cloudflare to the node over IPv6; the Iran server carries none of this traffic. In Cloudflare: an AAAA record for the domain → the node IPv6, orange cloud (Proxied); SSL/TLS mode Full (strict); SSL/TLS → Origin Server → Create certificate, paste the certificate and key here. REALITY cannot go through Cloudflare, so this is XHTTP + TLS. One link per address.',
   cdnNeedNode: 'A CDN inbound runs on a node: choose the exit node.', cdnPill: 'CDN · on node', cdnEdit: 'CDN settings', cdnNewCert: 'New certificate (empty = keep)', save: 'Save',
 });
 Object.assign(T.fa, {
   cdnDomain: 'دامنه (رکورد Cloudflare به نود)', cdnCert: 'گواهی (PEM)', cdnKey: 'کلید خصوصی (PEM)',
-  cdnAddrs: 'آدرس‌های لینک (آی‌پی تمیز Cloudflare، هر خط یکی؛ خالی = خود دامنه)', cdnPort: 'پورت (پورت HTTPS کلودفلر)',
+  cdnAddrs: 'آدرس‌های لینک (آی‌پی تمیز Cloudflare، هر خط یکی؛ خالی = خود دامنه)', cdnPort: 'پورت (خالی = خودکار)',
   cdnHint: 'کاربر به Cloudflare وصل می‌شود و Cloudflare با IPv6 به نود؛ هیچ ترافیکی از سرور ایران رد نمی‌شود. در Cloudflare: رکورد AAAA دامنه به IPv6 نود با ابر نارنجی (Proxied)؛ حالت SSL/TLS روی Full (strict)؛ از SSL/TLS → Origin Server → Create certificate گواهی بسازید و گواهی و کلید را اینجا بگذارید. REALITY از Cloudflare رد نمی‌شود، پس این XHTTP + TLS است. برای هر آدرس یک لینک ساخته می‌شود.',
   cdnNeedNode: 'اینباند CDN روی نود اجرا می‌شود: نود خروجی را انتخاب کنید.', cdnPill: 'CDN · روی نود', cdnEdit: 'تنظیمات CDN', cdnNewCert: 'گواهی جدید (خالی = همان قبلی)', save: 'ذخیره',
 });
@@ -785,7 +785,7 @@ $('#addInboundBtn').onclick = () => {
     const cdn = sel.value === 'cdn';
     m.querySelector('.rsni').classList.toggle('hidden', sel.value !== 'reality'); m.querySelector('.rpath').classList.toggle('hidden', !['ws-tls', 'xhttp-tls', 'vmess', 'cdn'].includes(sel.value));
     m.querySelectorAll('.cdn').forEach(x => x.classList.toggle('hidden', !cdn));
-    portLbl.textContent = cdn ? t('cdnPort') : t('port'); portIn.placeholder = cdn ? '443' : '';
+    portLbl.textContent = cdn ? t('cdnPort') : t('port'); portIn.placeholder = cdn ? 'auto' : '';
     const d = m.querySelector('[name=exit] option[value=""]'); if (d) d.disabled = cdn;
     if (cdn && !m.querySelector('[name=exit]').value) { const o = m.querySelector('[name=exit] option:not([value=""])'); if (o) { m.querySelector('[name=exit]').value = o.value; updEg(); } }
   };

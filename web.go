@@ -919,10 +919,7 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		case !hostRe.MatchString(ib.SNI):
 			err = errors.New("enter the domain (the Cloudflare record that points to the node)")
 		default:
-			if b.Port == 0 {
-				b.Port = 443
-			}
-			if !cfPortOK(b.Port) {
+			if b.Port != 0 && !cfPortOK(b.Port) {
 				err = fmt.Errorf("Cloudflare only proxies HTTPS on ports %v", cfHTTPSPorts)
 			} else if err = checkNodeCert(b.Cert, b.Key, ib.SNI); err == nil {
 				ib.NodeCert, ib.NodeKey = normPEM(b.Cert), normPEM(b.Key)
@@ -933,6 +930,16 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		jsonErr(w, 400, err.Error())
 		return
+	}
+	// CDN inbound with no port: the node says which Cloudflare ports are
+	// free (since 0.5.1); the first that answers from outside is kept
+	autoPort, cands := ib.OnNode && b.Port == 0, []int(nil)
+	if autoPort {
+		if cands, err = a.cdnFreePorts(b.Exit); err != nil {
+			jsonErr(w, 400, err.Error())
+			return
+		}
+		b.Port = cands[0]
 	}
 	err = a.store.Update(func(st *State) error {
 		if ib.Exit != "" && st.Node(ib.Exit) == nil {
@@ -972,6 +979,12 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 	if err := a.syncExit(ib.Exit); err != nil {
 		writeJSON(w, map[string]string{"id": ib.ID, "warning": err.Error()})
 		return
+	}
+	if ib.OnNode {
+		if warn := a.cdnSettle(ib.ID, autoPort, cands); warn != "" {
+			writeJSON(w, map[string]string{"id": ib.ID, "warning": warn})
+			return
+		}
 	}
 	writeJSON(w, map[string]string{"id": ib.ID})
 }

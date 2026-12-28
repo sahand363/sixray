@@ -515,12 +515,20 @@ func (a *nodeAgent) routes() http.Handler {
 			return
 		}
 		_ = saveNodeConf(&c)
+		openCDNPorts(&c)
 		a.mu.Lock()
 		a.conf, a.xrayEr = &c, ""
 		a.mu.Unlock()
 		go func() { time.Sleep(2 * time.Second); a.probeWarp() }()
 		go a.cfonReconcile(removed)
 		writeJSON(w, a.status())
+	}))
+	mux.HandleFunc("GET /v1/cdnports", a.auth(func(w http.ResponseWriter, r *http.Request) {
+		a.reload()
+		a.mu.Lock()
+		c := *a.conf
+		a.mu.Unlock()
+		writeJSON(w, cdnPortScan(&c))
 	}))
 	mux.HandleFunc("GET /v1/stats", a.auth(func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
@@ -648,6 +656,7 @@ func nodeServe() {
 			a.xrayEr = err.Error()
 			log.Printf("xray config: %v", err)
 		}
+		openCDNPorts(c) // ip6tables rules are gone after a reboot
 		go a.cfonReconcile(removed)
 	}
 	go func() {

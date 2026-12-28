@@ -6,6 +6,13 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.1
+
+- **CDN inbound picks its port:** leave the port empty and the node lists which Cloudflare HTTPS ports (443, 2053, 2083, 2087, 2096, 8443) are free on it; SixRay takes the first free one.
+- The node opens the CDN port in its own firewall (ufw, firewalld or ip6tables; the ip6tables rule is set again at every start).
+- After adding a CDN inbound the panel checks from the Iran server, over IPv6, that the port answers TLS. With an automatic port it moves on to the next free one until one answers; when none does (or a port you chose does not) it warns that the provider's cloud firewall is blocking it.
+- Needs node agent 0.5.1 (updated by the panel by itself).
+
 ## What's new in v0.5.0
 
 - **Xray 26.12.22 fix (important):** Xray 26.12.22 (released 2026-12-23) no longer reads the old nested `vnext` form of VLESS outbounds, so the Iran Xray did not start with it (every inbound that exits through a node). SixRay now writes the flat form (Xray 25.9 and later); with an Xray older than 25.9 it still writes the old form.
@@ -73,6 +80,12 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.1**
+- **اینباند CDN خودش پورت انتخاب می‌کند:** پورت را خالی بگذارید؛ نود می‌گوید کدام پورت‌های HTTPS کلودفلر (443، 2053، 2083، 2087، 2096، 8443) رویش آزادند و SixRay اولین آزاد را برمی‌دارد.
+- نود پورت CDN را در فایروال خودش باز می‌کند (ufw، firewalld یا ip6tables؛ قانون ip6tables با هر بار روشن شدن دوباره گذاشته می‌شود).
+- بعد از ساخت اینباند CDN، پنل از سرور ایران با IPv6 چک می‌کند پورت از بیرون جواب TLS می‌دهد. در حالت خودکار اگر جواب نداد سراغ پورت آزاد بعدی می‌رود؛ اگر هیچ‌کدام (یا پورتی که خودتان دادید) جواب نداد، هشدار می‌دهد که فایروال ابری دیتاسنتر جلویش را گرفته.
+- ایجنت نود 0.5.1 لازم است (پنل خودش به‌روز می‌کند).
 
 **تغییرات v0.5.0**
 - **رفع مشکل Xray 26.12.22 (مهم):** نسخه 26.12.22 (منتشرشده ۲۰۲۶-۱۲-۲۳) دیگر شکل قدیمی `vnext` را در خروجی VLESS نمی‌خواند و Xray سرور ایران با آن بالا نمی‌آمد. SixRay حالا شکل جدید (تخت) را می‌نویسد (Xray 25.9 به بعد)؛ برای Xray قدیمی‌تر از 25.9 همان شکل قبلی.

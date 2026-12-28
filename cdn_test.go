@@ -4,11 +4,13 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
 	"math/big"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -130,5 +132,47 @@ func TestCheckNodeInbounds(t *testing.T) {
 	}
 	if err := checkNodeInbounds(nc, []CDNInbound{{Tag: "a", Port: 2053, Path: "/x", Cert: c, Key: "bad"}}); err == nil {
 		t.Fatal("bad key accepted")
+	}
+}
+
+func TestCDNPortScanAndReach(t *testing.T) {
+	nc := &NodeConf{APIPort: 2053, Link: &LinkConfig{Inbounds: []CDNInbound{{Port: 2083}}}}
+	ps := cdnPortScan(nc)
+	if len(ps) != len(cfHTTPSPorts) {
+		t.Fatal("scan size")
+	}
+	for _, p := range ps {
+		if (p.Port == 2053 || p.Port == 2083) && (p.Free || p.By != "sixray") {
+			t.Fatalf("own port %+v", p)
+		}
+	}
+	// a TLS listener on ::1 answers, a closed port does not
+	c, k := testCert(t, "cdn.example.com")
+	pair, _ := tls.X509KeyPair([]byte(c), []byte(k))
+	ln, err := tls.Listen("tcp6", "[::1]:0", &tls.Config{Certificates: []tls.Certificate{pair}})
+	if err != nil {
+		t.Skip("no IPv6 loopback")
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			cn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = cn.(*tls.Conn).Handshake()
+			cn.Close()
+		}
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+	n := &Node{IPv6: "::1"}
+	if err := cdnReach(n, &Inbound{Port: port, SNI: "cdn.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	ln2, _ := net.Listen("tcp6", "[::1]:0")
+	closed := ln2.Addr().(*net.TCPAddr).Port
+	ln2.Close()
+	if cdnReach(n, &Inbound{Port: closed, SNI: "cdn.example.com"}) == nil {
+		t.Fatal("closed port answered")
 	}
 }

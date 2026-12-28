@@ -26,8 +26,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
+	"os/exec"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -330,4 +333,191 @@ func cdnLinkAddrs(ib *Inbound) []string {
 		return ib.CDNAddrs
 	}
 	return []string{ib.SNI}
+}
+
+// ---------- ports (since 0.5.1) ----------
+
+// minCDNPortsAgent is the first agent that lists its free Cloudflare ports
+// and opens the CDN ports in its firewall.
+const minCDNPortsAgent = "0.5.1"
+
+// CDNPort is one Cloudflare HTTPS port as the node sees it.
+type CDNPort struct {
+	Port int    `json:"port"`
+	Free bool   `json:"free"`
+	By   string `json:"by,omitempty"` // what holds it when it is not free
+}
+
+// cdnPortScan: which Cloudflare HTTPS ports this node can give a CDN
+// inbound. A port its own CDN inbound already uses counts as taken (by
+// "sixray"), so a second inbound gets another one.
+func cdnPortScan(c *NodeConf) []CDNPort {
+	own := map[int]bool{}
+	if c.Link != nil {
+		for _, ib := range c.Link.Inbounds {
+			own[ib.Port] = true
+		}
+	}
+	out := []CDNPort{}
+	for _, p := range cfHTTPSPorts {
+		cp := CDNPort{Port: p}
+		switch {
+		case own[p] || p == c.APIPort || p == c.LinkPort || p == c.StatsPort:
+			cp.By = "sixray"
+		case !portFree(p):
+			cp.By = "another program"
+		default:
+			cp.Free = true
+		}
+		out = append(out, cp)
+	}
+	return out
+}
+
+// openCDNFirewall lets TCP port p in for good when a firewall is active on
+// the node (ufw, firewalld, or ip6tables with a closed INPUT chain). The
+// ip6tables rule is not saved, so the agent sets it again at every start.
+func openCDNFirewall(p int) {
+	if _, err := exec.LookPath("ufw"); err == nil {
+		if out, _ := run(10*time.Second, "ufw", "status"); strings.Contains(out, "Status: active") {
+			_, _ = run(20*time.Second, "ufw", "allow", fmt.Sprintf("%d/tcp", p))
+			return
+		}
+	}
+	if _, err := exec.LookPath("firewall-cmd"); err == nil {
+		if out, _ := run(10*time.Second, "firewall-cmd", "--state"); strings.TrimSpace(out) == "running" {
+			port := fmt.Sprintf("%d/tcp", p)
+			_, _ = run(20*time.Second, "firewall-cmd", "--add-port="+port)
+			_, _ = run(20*time.Second, "firewall-cmd", "--permanent", "--add-port="+port)
+			return
+		}
+	}
+	if _, err := exec.LookPath("ip6tables"); err == nil {
+		rule := []string{"INPUT", "-p", "tcp", "--dport", strconv.Itoa(p), "-m", "comment", "--comment", "sixray-cdn", "-j", "ACCEPT"}
+		if _, err := run(10*time.Second, "ip6tables", append([]string{"-C"}, rule...)...); err != nil {
+			_, _ = run(10*time.Second, "ip6tables", append([]string{"-I", "INPUT", "1"}, rule[1:]...)...)
+		}
+	}
+}
+
+// openCDNPorts opens every CDN inbound port of the config (not in tests).
+func openCDNPorts(c *NodeConf) {
+	if c.Link == nil || os.Getenv("SIXRAY_NODE_DIR") != "" {
+		return
+	}
+	for _, ib := range c.Link.Inbounds {
+		openCDNFirewall(ib.Port)
+	}
+}
+
+// ---------- Iran side: check and pick the port ----------
+
+// cdnReach: the CDN port of the node answers TLS from outside (here from
+// the Iran server over IPv6). A cloud firewall of the provider that blocks
+// the port fails here too.
+func cdnReach(n *Node, ib *Inbound) error {
+	d := &net.Dialer{Timeout: 8 * time.Second}
+	conn, err := tls.DialWithDialer(d, "tcp6", net.JoinHostPort(strings.Trim(n.IPv6, "[]"), strconv.Itoa(ib.Port)),
+		&tls.Config{ServerName: ib.SNI, InsecureSkipVerify: true, NextProtos: []string{"h2", "http/1.1"}})
+	if err != nil {
+		return err
+	}
+	return conn.Close()
+}
+
+// cdnFreePorts asks the node (agent 0.5.1 or newer, updated first when
+// older) for the Cloudflare ports it can give, in Cloudflare's order.
+func (a *App) cdnFreePorts(id string) ([]int, error) {
+	st, _ := a.store.Get()
+	n := st.Node(id)
+	if n == nil {
+		return nil, errors.New("no such node")
+	}
+	if !nodeLinkReady(n) || n.APIFP == "" {
+		return nil, errors.New("the node is not ready yet")
+	}
+	var s AgentStatus
+	if err := agentCall(n, "GET", "/v1/status", nil, nil, &s, 20*time.Second); err != nil {
+		return nil, err
+	}
+	if versionLess(s.Version, minCDNPortsAgent) {
+		unlock := nodeLock(id)
+		a.nodeLog(id, "Agent v%s is older than %s: sending agent v%s first ...", s.Version, minCDNPortsAgent, version)
+		err := a.updateNodeAgentWait(id)
+		unlock()
+		if err != nil {
+			return nil, fmt.Errorf("agent update: %v", err)
+		}
+	}
+	var ports []CDNPort
+	if err := agentCall(n, "GET", "/v1/cdnports", nil, nil, &ports, 20*time.Second); err != nil {
+		return nil, err
+	}
+	used := map[int]bool{n.APIPort: true, n.LinkPort: true}
+	for _, ib := range st.Inbounds {
+		if ib.OnNode && ib.Exit == id {
+			used[ib.Port] = true
+		}
+	}
+	out := []int{}
+	for _, p := range ports {
+		if p.Free && !used[p.Port] {
+			out = append(out, p.Port)
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no Cloudflare HTTPS port (%v) is free on the node", cfHTTPSPorts)
+	}
+	return out, nil
+}
+
+// cdnSettle runs after a CDN inbound was added and pushed. It checks that
+// the port answers from outside; with auto, it moves the inbound to the
+// next free Cloudflare port until one answers. The text is a warning for
+// the panel ("" = all good).
+func (a *App) cdnSettle(ibID string, auto bool, cands []int) string {
+	st, _ := a.store.Get()
+	ib := st.Inbound(ibID)
+	if ib == nil {
+		return ""
+	}
+	n := st.Node(ib.Exit)
+	if n == nil {
+		return ""
+	}
+	if cdnReach(n, ib) == nil {
+		return ""
+	}
+	first := ib.Port
+	if auto {
+		for _, p := range cands {
+			if p == first {
+				continue
+			}
+			_ = a.store.Update(func(st *State) error {
+				if x := st.Inbound(ibID); x != nil {
+					x.Port = p
+				}
+				return nil
+			})
+			if err := a.syncExit(ib.Exit); err != nil {
+				continue
+			}
+			cp := *ib
+			cp.Port = p
+			if cdnReach(n, &cp) == nil {
+				a.nodeLog(n.ID, "CDN inbound %s: port %d did not answer from outside, using %d", ib.Remark, first, p)
+				return ""
+			}
+		}
+		// none answered: back to the first one
+		_ = a.store.Update(func(st *State) error {
+			if x := st.Inbound(ibID); x != nil {
+				x.Port = first
+			}
+			return nil
+		})
+		_ = a.syncExit(ib.Exit)
+	}
+	return fmt.Sprintf("port %d of the node does not answer from outside: open it in the provider's firewall (cloud firewall / security group)", first)
 }
