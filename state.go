@@ -155,8 +155,16 @@ type Client struct {
 	Enabled  bool     `json:"enabled"`
 	Reason   string   `json:"reason,omitempty"` // why it is off: expired | limit
 	Note     string   `json:"note,omitempty"`
-	Created  int64    `json:"created"`
+	// Owner is "submaster" for a client SubMaster made (since 0.3.1).
+	// SubMaster may only see, change or delete those; a client made in
+	// SixRay is never handed to it, whatever its name.
+	Owner   string `json:"owner,omitempty"`
+	Created int64  `json:"created"`
 }
+
+const ownerSubMaster = "submaster"
+
+func (c *Client) BySubMaster() bool { return c.Owner == ownerSubMaster }
 
 func (c *Client) Active() bool {
 	return c.Enabled && c.Reason == ""
@@ -315,6 +323,12 @@ func (s *Store) Update(fn func(st *State) error) error {
 // migrate brings state written by older versions up to date (in memory; it
 // is saved with the next change). Nothing is dropped.
 func migrate(st *State) {
+	for _, c := range st.Clients {
+		// 0.3.0 marked the clients SubMaster made only with this note
+		if c.Owner == "" && c.Note == "SubMaster" && validNodeEmail(c.Name) {
+			c.Owner = ownerSubMaster
+		}
+	}
 	for _, ib := range st.Inbounds {
 		if ib.Egress != egressV6 {
 			ib.Egress = egressWarp // 0.1.x inbounds: WARP (unchanged behaviour)

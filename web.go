@@ -1033,6 +1033,17 @@ func (b clientBody) apply(st *State, c *Client) error {
 		if !clientNameRe.MatchString(*b.Name) {
 			return errors.New("name: letters, digits and . _ @ - only (max 32)")
 		}
+		if *b.Name != c.Name {
+			// sm- names belong to SubMaster (since 0.3.1): a SubMaster
+			// client keeps its name (SubMaster finds it by it), and a
+			// client made here cannot take an sm- name
+			if c.BySubMaster() {
+				return errors.New("this client is managed by SubMaster; its name cannot be changed")
+			}
+			if strings.HasPrefix(strings.ToLower(*b.Name), nodeNamePfx) {
+				return errors.New("names starting with sm- are kept for SubMaster")
+			}
+		}
 		for _, x := range st.Clients {
 			if x.ID != c.ID && strings.EqualFold(x.Name, *b.Name) {
 				return errors.New("a client with this name already exists")

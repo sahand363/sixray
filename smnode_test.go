@@ -117,3 +117,57 @@ func TestSMNodePoll(t *testing.T) {
 		t.Fatalf("unchanged poll should be small: %+v", got)
 	}
 }
+
+// 0.3.1: a client made in SixRay is never SubMaster's, even with an sm- name
+func TestSMNodeOwnership(t *testing.T) {
+	a := smTestApp(t)
+	_ = a.store.Update(func(st *State) error {
+		st.Clients = append(st.Clients,
+			&Client{ID: "c1", Name: "sm-mine", UUID: newUUID(), Inbounds: []string{"ib1"}, Enabled: true},
+			&Client{ID: "c2", Name: "sm-old", UUID: newUUID(), Inbounds: []string{"ib1"}, Enabled: true, Note: "SubMaster"})
+		return nil
+	})
+	do := func(c NodeCmd) NodeResult { r, _ := a.smNodeRun(c); return r }
+	if r := do(NodeCmd{ID: "1", Op: "ensure", Email: "sm-mine", Inbounds: []string{"ib1"}, Disabled: true}); r.OK {
+		t.Fatal("SubMaster changed a client made in SixRay")
+	}
+	if r := do(NodeCmd{ID: "2", Op: "remove", Email: "sm-mine"}); r.OK && len(mustClients(a)) != 3 {
+		t.Fatal("SubMaster removed a client made in SixRay")
+	}
+	if r := do(NodeCmd{ID: "3", Op: "links", Email: "sm-mine"}); r.OK {
+		t.Fatal("SubMaster read the links of a client made in SixRay")
+	}
+	// a 0.3.0 client (note SubMaster) is migrated to SubMaster's
+	if r := do(NodeCmd{ID: "4", Op: "ensure", Email: "sm-old", Inbounds: []string{"ib1"}}); !r.OK {
+		t.Fatalf("0.3.0 SubMaster client not adopted: %+v", r)
+	}
+	_, cls := a.smNodeView()
+	if len(cls) != 1 || cls[0].Email != "sm-old" {
+		t.Fatalf("view must list only SubMaster's clients: %+v", cls)
+	}
+	for _, c := range mustClients(a) {
+		if c.Name == "sm-mine" && (!c.Enabled || c.BySubMaster()) {
+			t.Fatalf("own client changed: %+v", c)
+		}
+	}
+	// the panel: no new sm- names, and SubMaster clients keep their name
+	st, _ := a.store.Get()
+	n := "sm-x"
+	if err := (clientBody{Name: &n}).apply(st, &Client{ID: "new"}); err == nil {
+		t.Fatal("panel accepted a new sm- name")
+	}
+	n2 := "bob"
+	if err := (clientBody{Name: &n2}).apply(st, st.Client("c2")); err == nil {
+		t.Fatal("panel renamed a SubMaster client")
+	}
+	same := "sm-old"
+	if err := (clientBody{Name: &same}).apply(st, st.Client("c2")); err != nil {
+		t.Fatalf("saving a SubMaster client with its own name: %v", err)
+	}
+	keep := "sm-mine"
+	if err := (clientBody{Name: &keep}).apply(st, st.Client("c1")); err != nil {
+		t.Fatalf("an existing sm- client made here must stay editable: %v", err)
+	}
+}
+
+func mustClients(a *App) []*Client { st, _ := a.store.Get(); return st.Clients }

@@ -6,6 +6,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.3.1
+
+- **SubMaster only touches its own clients.** A client SubMaster made is marked as SubMaster's; SubMaster can no longer see, change, pause or delete a client made in SixRay, even one whose name starts with `sm-`. Clients made by v0.3.0 are recognised automatically. In the panel, new client names cannot start with `sm-` (kept for SubMaster), and a SubMaster client's name cannot be changed (SubMaster finds it by its name); everything else about it can still be edited.
+- **Tests on every upload:** GitHub Actions runs gofmt, `go vet` and the tests on every push to main and every pull request; a `v*` tag still builds the release.
+
 ## What's new in v0.3.0
 
 - **SubMaster node:** Dashboard → SubMaster: paste the pairing code from SubMaster (Nodes → Add) and tick the inbounds SubMaster may use. SubMaster can then make, renew, pause and delete only clients named `sm-…` on those inbounds (with their country links); nothing else in SixRay is visible to it or changed. Limits and expiry are enforced by SixRay as for any client. SixRay connects out to SubMaster, so SubMaster can be on this same server or another one (no port to share, no service touched). The changes of one poll are written to SixRay's Xray in one go.
@@ -47,6 +52,12 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.3.1**
+- **ساب‌مستر فقط به کلاینت‌های خودش دست می‌زند.** کلاینتی که ساب‌مستر می‌سازد علامت ساب‌مستر می‌خورد و ساب‌مستر دیگر نمی‌تواند کلاینتی را که در خود SixRay ساخته شده ببیند، تغییر دهد، متوقف یا حذف کند، حتی اگر نامش با `sm-` شروع شود. کلاینت‌هایی که نسخه v0.3.0 ساخته خودکار شناخته می‌شوند. در پنل، نام کلاینت جدید نمی‌تواند با `sm-` شروع شود (مخصوص ساب‌مستر) و نام کلاینت ساب‌مستر قابل تغییر نیست (ساب‌مستر آن را با نامش پیدا می‌کند)؛ بقیه تنظیماتش مثل قبل قابل ویرایش است.
+
+**تغییرات v0.3.0**
+- **نود ساب‌مستر:** داشبورد ← ساب‌مستر: کد اتصال را از ساب‌مستر (نودها ← افزودن) وارد کنید و اینباندهایی را که ساب‌مستر اجازه استفاده دارد تیک بزنید. ساب‌مستر فقط کلاینت‌های `sm-…` را روی همان اینباندها می‌سازد، تمدید، متوقف و حذف می‌کند (با لینک کشورها)؛ چیز دیگری از SixRay را نمی‌بیند و تغییر نمی‌دهد. محدودیت حجم و انقضا را خود SixRay اعمال می‌کند. اتصال از سمت SixRay به ساب‌مستر است، پس ساب‌مستر می‌تواند روی همین سرور یا سرور دیگری باشد.
 
 **تغییرات v0.2.3**
 - **ظاهر جدید مثل XRay One:** همان تم‌های XRay One (کلاسیک، X1 طلایی، X1 بنفش، X1 نعنایی؛ خودکار / روشن / تاریک / مشکی؛ کنتراست بالا) با دکمه ◐، فونت وزیرمتن، انتخاب زبان (English / فارسی، راست‌به‌چپ) و منوی پایین در موبایل. ترتیب منو مثل XRay One: داشبورد · اینباندها · کاربران · نودها. تم و زبان در همان مرورگر می‌ماند.

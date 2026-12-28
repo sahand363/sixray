@@ -7,8 +7,10 @@ package main
 //
 // What SubMaster can do here, and nothing more:
 //   - see the ticked inbounds (tag, protocol, port, transport, security)
-//   - add, change, pause and delete clients whose names start with "sm-",
-//     only on the ticked inbounds; their expiry and GB limit are enforced by
+//   - add, change, pause and delete clients whose names start with "sm-"
+//     and that SubMaster made itself (Client.Owner, since 0.3.1), only on
+//     the ticked inbounds; a client made in SixRay is never touched even
+//     when its name starts with sm-; their expiry and GB limit are enforced by
 //     SixRay like any other client's
 //   - read those clients' share links (with their country links) and usage
 //
@@ -292,7 +294,7 @@ func (a *App) smNodeView() ([]NodeInbound, []NodeClient) {
 			Port: strconv.Itoa(ib.Port), Network: ib.Network, Security: ib.Security, Tunneled: ib.Exit != ""})
 	}
 	for _, c := range st.Clients {
-		if !validNodeEmail(c.Name) {
+		if !validNodeEmail(c.Name) || !c.BySubMaster() {
 			continue
 		}
 		ids := append([]string{}, c.Inbounds...)
@@ -350,9 +352,12 @@ func (a *App) smNodeDo(c NodeCmd, res *NodeResult) (bool, error) {
 					cl = x
 				}
 			}
+			if cl != nil && !cl.BySubMaster() {
+				return errors.New("the name " + c.Email + " belongs to a client made in SixRay; SubMaster may not use it")
+			}
 			if cl == nil {
 				cl = &Client{ID: randHex(4), Name: c.Email, UUID: newUUID(), Password: randHex(12), SubToken: randHex(16),
-					Enabled: true, Note: "SubMaster", Created: time.Now().Unix()}
+					Enabled: true, Note: "SubMaster", Owner: ownerSubMaster, Created: time.Now().Unix()}
 				st.Clients = append(st.Clients, cl)
 				changed = true
 			}
@@ -386,7 +391,7 @@ func (a *App) smNodeDo(c NodeCmd, res *NodeResult) (bool, error) {
 		err := a.store.Update(func(st *State) error {
 			out := st.Clients[:0]
 			for _, x := range st.Clients {
-				if strings.EqualFold(x.Name, c.Email) {
+				if strings.EqualFold(x.Name, c.Email) && x.BySubMaster() {
 					changed = true
 					continue
 				}
@@ -402,7 +407,7 @@ func (a *App) smNodeDo(c NodeCmd, res *NodeResult) (bool, error) {
 			return false, err
 		}
 		for _, x := range st.Clients {
-			if strings.EqualFold(x.Name, c.Email) {
+			if strings.EqualFold(x.Name, c.Email) && x.BySubMaster() {
 				res.Links = []string{}
 				for _, l := range a.clientLinks(st, x) {
 					res.Links = append(res.Links, l.Link)
