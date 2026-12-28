@@ -94,7 +94,9 @@ func (a *App) applyIran() error {
 	if err != nil {
 		return err
 	}
+	xrayNestedVLESS = xrayWantsNested(xrayVersion(xrayBin()))
 	err = applyXrayConfig(xrayBin(), xrayConfigPath(a.dir), iranXrayUnit, BuildIranConfig(st), a.dir+"/backup")
+	a.syncCDNNodes(st)
 	a.errMu.Lock()
 	if err != nil {
 		a.applyErr = err.Error()
@@ -126,6 +128,18 @@ func (a *App) collectStats() {
 	changed := false
 	now := time.Now().Unix()
 	userUp, userDown, nodeUp, nodeDown := splitStats(m)
+	// CDN clients are counted on their node (since 0.5.0)
+	cu, cd, cn := a.nodeCDNStats(st)
+	for k, v := range cu {
+		userUp[k] += v
+	}
+	for k, v := range cd {
+		userDown[k] += v
+	}
+	for id, v := range cn {
+		nodeUp[id] += v[0]
+		nodeDown[id] += v[1]
+	}
 	a.markSeen(userUp, userDown)
 	var sumUp, sumDown int64
 	for _, v := range userUp {
@@ -797,7 +811,7 @@ func (a *App) handleInbounds(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		cp := *ib
-		cp.RealityPriv = ""
+		cp.RealityPriv, cp.NodeKey = "", ""
 		v.Inbound = &cp
 		out = append(out, v)
 	}
@@ -806,7 +820,7 @@ func (a *App) handleInbounds(w http.ResponseWriter, r *http.Request) {
 
 var presetNames = map[string]string{
 	"reality": "VLESS Reality", "ws-tls": "VLESS WS TLS", "xhttp-tls": "VLESS XHTTP TLS",
-	"trojan": "Trojan TLS", "vmess": "VMess WS", "ss": "Shadowsocks",
+	"trojan": "Trojan TLS", "vmess": "VMess WS", "ss": "Shadowsocks", "cdn": "CDN (Cloudflare)",
 }
 
 func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
@@ -819,6 +833,10 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		Exit   string `json:"exit"`
 		Egress string `json:"egress"`
 		AddAll bool   `json:"addAll"`
+		// preset "cdn" (since 0.5.0)
+		CDNAddrs string `json:"cdnAddrs"`
+		Cert     string `json:"cert"`
+		Key      string `json:"key"`
 	}
 	if err := decode(r, &b); err != nil {
 		jsonErr(w, 400, err.Error())
@@ -828,6 +846,7 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, "unknown preset")
 		return
 	}
+	b.SNI = strings.TrimSpace(b.SNI)
 	if b.SNI != "" && !regexp.MustCompile(`^[a-zA-Z0-9.-]+(:[0-9]+)?$`).MatchString(b.SNI) {
 		jsonErr(w, 400, "bad SNI")
 		return
@@ -890,6 +909,26 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		}
 	case "ss":
 		ib.Protocol, ib.Network, ib.Security, ib.SSMethod = "shadowsocks", "tcp", "none", "chacha20-ietf-poly1305"
+	case "cdn":
+		// runs on the exit node, reached through Cloudflare (cdn.go)
+		ib.Protocol, ib.Network, ib.Security, ib.Path, ib.OnNode = "vless", "xhttp", "tls", path, true
+		ib.SNI = strings.ToLower(b.SNI)
+		switch {
+		case b.Exit == "":
+			err = errors.New("a CDN inbound runs on a node: choose the exit node")
+		case !hostRe.MatchString(ib.SNI):
+			err = errors.New("enter the domain (the Cloudflare record that points to the node)")
+		default:
+			if b.Port == 0 {
+				b.Port = 443
+			}
+			if !cfPortOK(b.Port) {
+				err = fmt.Errorf("Cloudflare only proxies HTTPS on ports %v", cfHTTPSPorts)
+			} else if err = checkNodeCert(b.Cert, b.Key, ib.SNI); err == nil {
+				ib.NodeCert, ib.NodeKey = normPEM(b.Cert), normPEM(b.Key)
+				ib.CDNAddrs, err = parseCDNAddrs(b.CDNAddrs)
+			}
+		}
 	}
 	if err != nil {
 		jsonErr(w, 400, err.Error())
@@ -899,13 +938,23 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		if ib.Exit != "" && st.Node(ib.Exit) == nil {
 			return errors.New("no such node")
 		}
-		used := st.UsedPorts(a.cfg.Port)
-		if b.Port != 0 {
+		if ib.OnNode {
+			n := st.Node(ib.Exit)
+			if b.Port == n.APIPort || b.Port == n.LinkPort {
+				return fmt.Errorf("port %d is used by SixRay on the node", b.Port)
+			}
+			for _, x := range st.Inbounds {
+				if x.OnNode && x.Exit == ib.Exit && x.Port == b.Port {
+					return fmt.Errorf("port %d is already a CDN inbound on this node", b.Port)
+				}
+			}
+			ib.Port = b.Port
+		} else if used := st.UsedPorts(a.cfg.Port); b.Port != 0 {
 			if used[b.Port] || !portFree(b.Port) {
 				return fmt.Errorf("port %d is already in use (TCP or UDP)", b.Port)
 			}
 			ib.Port = b.Port
-		} else if ib.Port = freePort(20000, 60000, used); ib.Port == 0 {
+		} else if ib.Port = freePort(20000, 60000, st.UsedPorts(a.cfg.Port)); ib.Port == 0 {
 			return errors.New("no free port found")
 		}
 		st.Inbounds = append(st.Inbounds, ib)
@@ -933,6 +982,10 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		Egress  *string `json:"egress"`
 		Enabled *bool   `json:"enabled"`
 		Remark  *string `json:"remark"`
+		// CDN inbounds: the link addresses, and a new certificate
+		CDNAddrs *string `json:"cdnAddrs"`
+		Cert     string  `json:"cert"`
+		Key      string  `json:"key"`
 	}
 	if err := decode(r, &b); err != nil {
 		jsonErr(w, 400, err.Error())
@@ -957,7 +1010,34 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 			if *b.Exit != "" && st.Node(*b.Exit) == nil {
 				return errors.New("no such node")
 			}
+			if ib.OnNode && *b.Exit != ib.Exit {
+				if *b.Exit == "" {
+					return errors.New("a CDN inbound runs on a node: choose the exit node")
+				}
+				n := st.Node(*b.Exit)
+				if ib.Port == n.APIPort || ib.Port == n.LinkPort {
+					return fmt.Errorf("port %d is used by SixRay on that node", ib.Port)
+				}
+				for _, x := range st.Inbounds {
+					if x != ib && x.OnNode && x.Exit == *b.Exit && x.Port == ib.Port {
+						return fmt.Errorf("port %d is already a CDN inbound on that node", ib.Port)
+					}
+				}
+			}
 			ib.Exit = *b.Exit
+		}
+		if ib.OnNode && b.CDNAddrs != nil {
+			addrs, err := parseCDNAddrs(*b.CDNAddrs)
+			if err != nil {
+				return err
+			}
+			ib.CDNAddrs = addrs
+		}
+		if ib.OnNode && (b.Cert != "" || b.Key != "") {
+			if err := checkNodeCert(b.Cert, b.Key, ib.SNI); err != nil {
+				return err
+			}
+			ib.NodeCert, ib.NodeKey = normPEM(b.Cert), normPEM(b.Key)
 		}
 		if b.Enabled != nil {
 			ib.Enabled = *b.Enabled
@@ -1223,7 +1303,14 @@ func (a *App) handleSub(w http.ResponseWriter, r *http.Request) {
 // updates Xray here. With no exit node only Xray here is updated.
 func (a *App) syncExit(nodeID string) error {
 	st, _ := a.store.Get()
-	if n := st.Node(nodeID); n != nil && nodeLinkReady(n) && n.APIFP != "" && nodeUsesPaths(st, n) {
+	if n := st.Node(nodeID); n != nil && nodeLinkReady(n) && n.APIFP != "" && nodeHasCDN(st, n) {
+		// a CDN inbound changed: the node gets it now (and a newer agent
+		// first when needed), so a wrong port or certificate shows here
+		if err := a.pushNode(nodeID); err != nil {
+			_ = a.applyIran()
+			return fmt.Errorf("node %s: %v", n.Name, err)
+		}
+	} else if n != nil && nodeLinkReady(n) && n.APIFP != "" && nodeUsesPaths(st, n) {
 		need := false
 		if n.Agent == nil || versionLess(n.Agent.Version, minPathAgent) || !slices.Contains(n.Agent.Paths, pathV6) {
 			need = true

@@ -6,6 +6,15 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.0
+
+- **Xray 26.12.22 fix (important):** Xray 26.12.22 (released 2026-12-23) no longer reads the old nested `vnext` form of VLESS outbounds, so the Iran Xray did not start with it (every inbound that exits through a node). SixRay now writes the flat form (Xray 25.9 and later); with an Xray older than 25.9 it still writes the old form.
+- **CDN inbound (Cloudflare → node):** a new inbound type that runs on the exit node itself: client → Cloudflare (clean IP, your domain) → the node over IPv6 → internet. The Iran server carries none of this traffic, and clients with IPv4 only reach an IPv6-only node. VLESS + XHTTP + TLS (REALITY cannot go through a CDN), on a Cloudflare HTTPS port (443, 2053, 2083, 2087, 2096, 8443).
+  - In Cloudflare: an AAAA record for a (sub)domain → the node's IPv6, Proxied (orange cloud); SSL/TLS mode Full (strict); SSL/TLS → Origin Server → Create certificate, and paste the certificate and key into the inbound form.
+  - Addresses for the links: clean Cloudflare IPs (one link each), or empty for the domain itself. They and the certificate can be changed later (CDN settings).
+  - Clients, limits and expiry stay in the panel: the node gets the active clients (again whenever they change) and the panel pulls their traffic from the node every minute (also in the SixRay usage chart). Exit on the node: IPv6 direct + IPv4 via WARP, or IPv6 only. Psiphon countries are not offered on CDN inbounds yet.
+  - Needs node agent 0.5.0: the panel updates the agent by itself when the first CDN inbound is added.
+
 ## What's new in v0.4.1
 
 - **Server traffic counted more exactly:** only the server's real network cards are counted now (interfaces with a device). Tunnels with any name (6to4/sit such as `6to4tun_IR`, `he-ipv6`, GRE, WireGuard/WARP), bridges, VLANs and container links are no longer added on top of the card they leave through. A ? on the chart explains that a relay server sees each byte of a user twice (in, then out to the node), so the server total is about twice what the users used.
@@ -64,6 +73,14 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.0**
+- **رفع مشکل Xray 26.12.22 (مهم):** نسخه 26.12.22 (منتشرشده ۲۰۲۶-۱۲-۲۳) دیگر شکل قدیمی `vnext` را در خروجی VLESS نمی‌خواند و Xray سرور ایران با آن بالا نمی‌آمد. SixRay حالا شکل جدید (تخت) را می‌نویسد (Xray 25.9 به بعد)؛ برای Xray قدیمی‌تر از 25.9 همان شکل قبلی.
+- **اینباند CDN (کلودفلر → نود):** نوع جدیدی که روی خود نود اجرا می‌شود: کاربر → Cloudflare (آی‌پی تمیز، دامنه شما) → نود با IPv6 → اینترنت. هیچ ترافیکی از سرور ایران رد نمی‌شود و کاربر فقط-IPv4 هم به نود فقط-IPv6 می‌رسد. VLESS + XHTTP + TLS (REALITY از CDN رد نمی‌شود) روی یکی از پورت‌های HTTPS کلودفلر (443، 2053، 2083، 2087، 2096، 8443).
+  - در Cloudflare: رکورد AAAA یک (زیر)دامنه به IPv6 نود با ابر نارنجی؛ حالت SSL/TLS روی Full (strict)؛ از SSL/TLS → Origin Server → Create certificate گواهی بسازید و گواهی و کلید را در فرم اینباند بگذارید.
+  - آدرس‌های لینک: آی‌پی‌های تمیز Cloudflare (برای هر کدام یک لینک) یا خالی برای خود دامنه. بعداً هم از «تنظیمات CDN» عوض می‌شوند.
+  - کاربر، حجم و انقضا در پنل می‌ماند: نود کاربران فعال را می‌گیرد (و هر بار تغییر کنند دوباره) و پنل هر دقیقه مصرفشان را از نود می‌خواند (در نمودار مصرف SixRay هم هست). خروجی روی نود: IPv6 مستقیم + IPv4 از WARP یا فقط IPv6. کشورهای Psiphon فعلاً روی اینباند CDN نیستند.
+  - ایجنت نود 0.5.0 لازم است؛ پنل با ساخت اولین اینباند CDN خودش ایجنت را به‌روز می‌کند.
 
 **تغییرات v0.4.1**
 - **شمارش دقیق‌تر مصرف سرور:** فقط کارت‌های شبکه واقعی سرور شمرده می‌شوند. تونل‌ها با هر اسمی (6to4/sit مثل `6to4tun_IR` یا `he-ipv6`، GRE، WireGuard/WARP)، بریج‌ها، VLANها و لینک کانتینرها دیگر روی کارت شبکه‌ای که ترافیک از آن خارج می‌شود اضافه نمی‌شوند. علامت ? روی نمودار توضیح می‌دهد که سرور واسط هر بایت کاربر را دو بار می‌بیند (ورود، بعد خروج به نود)، پس مصرف کل سرور حدوداً دو برابر مصرف کاربران است.

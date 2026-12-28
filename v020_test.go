@@ -55,6 +55,10 @@ func TestStateFromV011(t *testing.T) {
 		t.Fatal("fields not kept")
 	}
 	// the Iran config of an unchanged 0.1.1 state is exactly what 0.1.1 made
+	// (with an Xray before 25.9, which still takes the nested VLESS form;
+	// since 0.5.0 newer Xray gets the flat form, see TestVLESSFlat)
+	xrayNestedVLESS = true
+	defer func() { xrayNestedVLESS = false }()
 	var got, want any
 	_ = json.Unmarshal(mustJSON(BuildIranConfig(st)), &got)
 	b, _ := os.ReadFile("testdata/iran-v0.1.1.json")
@@ -317,5 +321,16 @@ server {
 	}
 	if !nginxNameMatch(nginxServerBlocks(conf)[2], "a.wild.org") || nginxNameMatch(nginxServerBlocks(conf)[2], "wild.org") {
 		t.Fatal("wildcard")
+	}
+}
+
+func TestVLESSFlat(t *testing.T) {
+	if !xrayWantsNested("25.8.3") || xrayWantsNested("25.9.11") || xrayWantsNested("26.12.22") || xrayWantsNested("") {
+		t.Fatal("version check")
+	}
+	o := nodeOutbound(&Node{ID: "n", IPv6: "2001:db8::1", LinkPort: 9, LinkUUID: "u", RealityPub: "p"}, "")
+	s := o["settings"].(M)
+	if _, nested := s["vnext"]; nested || s["address"] != "2001:db8::1" || s["port"] != 9 || s["id"] != "u" || s["flow"] != "xtls-rprx-vision" {
+		t.Fatalf("flat settings %v", s)
 	}
 }

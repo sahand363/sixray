@@ -139,6 +139,17 @@ type Inbound struct {
 	Egress  string `json:"egress,omitempty"`
 	Enabled bool   `json:"enabled"`
 	Created int64  `json:"created"`
+	// CDN inbound (since 0.5.0, preset "cdn"): it runs on the exit node
+	// itself, not on the Iran server. Clients reach it through Cloudflare
+	// (a proxied AAAA record of SNI pointing at the node), so their traffic
+	// never crosses the Iran server. CDNAddrs are the addresses put in the
+	// links (clean Cloudflare IPs or names); empty = SNI itself. NodeCert /
+	// NodeKey: the certificate the node serves for SNI (PEM, e.g. a
+	// Cloudflare Origin Certificate).
+	OnNode   bool     `json:"onNode,omitempty"`
+	CDNAddrs []string `json:"cdnAddrs,omitempty"`
+	NodeCert string   `json:"nodeCert,omitempty"`
+	NodeKey  string   `json:"nodeKey,omitempty"`
 }
 
 type Client struct {
@@ -220,7 +231,9 @@ func (s *State) Client(id string) *Client {
 func (s *State) UsedPorts(panelPort int) map[int]bool {
 	m := map[int]bool{panelPort: true, s.StatsPort: true}
 	for _, i := range s.Inbounds {
-		m[i.Port] = true
+		if !i.OnNode { // a CDN inbound's port is on its node
+			m[i.Port] = true
+		}
 	}
 	for _, n := range s.Nodes {
 		m[n.TestPort] = true

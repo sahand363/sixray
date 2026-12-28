@@ -59,7 +59,7 @@ const iranXrayHeader = "sixray"
 // countriesFor lists the Psiphon countries an inbound gets extra client
 // copies for: it must exit through a ready node with WARP egress.
 func countriesFor(st *State, ib *Inbound) []string {
-	if ib.Exit == "" || ib.Egress == egressV6 {
+	if ib.Exit == "" || ib.Egress == egressV6 || ib.OnNode {
 		return nil
 	}
 	n := st.Node(ib.Exit)
@@ -190,8 +190,32 @@ func nodeOutbound(n *Node, path string) M {
 		user["flow"] = "xtls-rprx-vision"
 	}
 	return M{"tag": nodeOutboundTag(n.ID, path), "protocol": "vless",
-		"settings":       M{"vnext": []M{{"address": strings.Trim(n.IPv6, "[]"), "port": n.LinkPort, "users": []M{user}}}},
+		"settings":       vlessTo(strings.Trim(n.IPv6, "[]"), n.LinkPort, user),
 		"streamSettings": ss}
+}
+
+// xrayNestedVLESS: the installed Xray is older than 25.9 and only reads
+// the nested "vnext" form. Set by applyIran from the Xray version.
+var xrayNestedVLESS bool
+
+// xrayWantsNested: versions before 25.9 do not read the flat form.
+func xrayWantsNested(ver string) bool {
+	return ver != "" && versionLess(ver, "25.9.0")
+}
+
+// vlessTo: VLESS outbound settings. Since 0.5.0 the flat form (address,
+// port and the user's fields side by side): Xray 25.9 and later read it,
+// and Xray 26.12.22 and later no longer read the old nested "vnext" form
+// (with it the Iran Xray did not start at all).
+func vlessTo(addr string, port int, user M) M {
+	if xrayNestedVLESS {
+		return M{"vnext": []M{{"address": addr, "port": port, "users": []M{user}}}}
+	}
+	s := M{"address": addr, "port": port}
+	for k, v := range user {
+		s[k] = v
+	}
+	return s
 }
 
 func nodeLinkReady(n *Node) bool {
@@ -215,7 +239,7 @@ func BuildIranConfig(st *State) M {
 	needV6 := map[string]bool{}
 	cfTags := map[string]map[string][]string{} // node -> country -> inbound tags
 	for _, ib := range st.Inbounds {
-		if !ib.Enabled || ready[ib.Exit] == nil {
+		if !ib.Enabled || ib.OnNode || ready[ib.Exit] == nil {
 			continue
 		}
 		if ib.Egress == egressV6 {
@@ -253,7 +277,7 @@ func BuildIranConfig(st *State) M {
 		"ip": []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "fc00::/7", "fe80::/10", "::1/128"}})
 	byExit := map[string][]string{}
 	for _, ib := range st.Inbounds {
-		if !ib.Enabled {
+		if !ib.Enabled || ib.OnNode { // CDN inbounds run on their node (cdn.go)
 			continue
 		}
 		settings := M{"clients": clientsFor(st, ib)}

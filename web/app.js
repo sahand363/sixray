@@ -697,7 +697,21 @@ $('#addNodeBtn').onclick = () => {
 };
 
 // ---------- inbounds ----------
-const PRESETS = [['reality', 'VLESS Reality (TCP)'], ['xhttp-tls', 'VLESS XHTTP + TLS'], ['ws-tls', 'VLESS WS + TLS'], ['trojan', 'Trojan TLS'], ['vmess', 'VMess WS'], ['ss', 'Shadowsocks']];
+const PRESETS = [['reality', 'VLESS Reality (TCP)'], ['xhttp-tls', 'VLESS XHTTP + TLS'], ['ws-tls', 'VLESS WS + TLS'], ['trojan', 'Trojan TLS'], ['vmess', 'VMess WS'], ['ss', 'Shadowsocks'], ['cdn', 'CDN (Cloudflare) → node']];
+// CDN inbounds (since 0.5.0): VLESS XHTTP TLS on the exit node itself,
+// reached through Cloudflare; the Iran server carries none of it
+Object.assign(T.en, {
+  cdnDomain: 'Domain (Cloudflare record → node)', cdnCert: 'Certificate (PEM)', cdnKey: 'Private key (PEM)',
+  cdnAddrs: 'Addresses for the links (clean Cloudflare IPs, one per line; empty = the domain)', cdnPort: 'Port (Cloudflare HTTPS port)',
+  cdnHint: 'Clients connect to Cloudflare, Cloudflare to the node over IPv6; the Iran server carries none of this traffic. In Cloudflare: an AAAA record for the domain → the node IPv6, orange cloud (Proxied); SSL/TLS mode Full (strict); SSL/TLS → Origin Server → Create certificate, paste the certificate and key here. REALITY cannot go through Cloudflare, so this is XHTTP + TLS. One link per address.',
+  cdnNeedNode: 'A CDN inbound runs on a node: choose the exit node.', cdnPill: 'CDN · on node', cdnEdit: 'CDN settings', cdnNewCert: 'New certificate (empty = keep)', save: 'Save',
+});
+Object.assign(T.fa, {
+  cdnDomain: 'دامنه (رکورد Cloudflare به نود)', cdnCert: 'گواهی (PEM)', cdnKey: 'کلید خصوصی (PEM)',
+  cdnAddrs: 'آدرس‌های لینک (آی‌پی تمیز Cloudflare، هر خط یکی؛ خالی = خود دامنه)', cdnPort: 'پورت (پورت HTTPS کلودفلر)',
+  cdnHint: 'کاربر به Cloudflare وصل می‌شود و Cloudflare با IPv6 به نود؛ هیچ ترافیکی از سرور ایران رد نمی‌شود. در Cloudflare: رکورد AAAA دامنه به IPv6 نود با ابر نارنجی (Proxied)؛ حالت SSL/TLS روی Full (strict)؛ از SSL/TLS → Origin Server → Create certificate گواهی بسازید و گواهی و کلید را اینجا بگذارید. REALITY از Cloudflare رد نمی‌شود، پس این XHTTP + TLS است. برای هر آدرس یک لینک ساخته می‌شود.',
+  cdnNeedNode: 'اینباند CDN روی نود اجرا می‌شود: نود خروجی را انتخاب کنید.', cdnPill: 'CDN · روی نود', cdnEdit: 'تنظیمات CDN', cdnNewCert: 'گواهی جدید (خالی = همان قبلی)', save: 'ذخیره',
+});
 function exitOptions(sel) {
   return `<option value="">${t('direct')}</option>` + S.nodes.map(n => `<option value="${n.id}" ${n.id === sel ? 'selected' : ''}>${esc(n.name)}${n.state === 'ready' ? '' : ' (' + esc(n.state) + ')'}</option>`).join('');
 }
@@ -709,14 +723,15 @@ function renderInbounds() {
     const eg = ib.exit && !missing ? `<span class="pill ${v6 ? 'warn' : ''}">${v6 ? t('bV6') : t('bWarp')}</span>` : '';
     const egSel = ib.exit && !missing ? `<label style="min-width:170px"><span>${t('egress')}</span><select data-a="egress"><option value="warp" ${v6 ? '' : 'selected'}>${t('egWarp')}</option><option value="v6" ${v6 ? 'selected' : ''}>${t('egV6')}</option></select></label>` : '';
     return `<div class="card" data-id="${ib.id}"><div class="ib-head"><div class="ib-title"><span class="dot ${ib.enabled ? '' : 'gray'}"></span><b>${esc(ib.remark)}</b>
-      <span class="pill">${esc(ib.protocol)}</span><span class="pill gray" dir="ltr">${esc(ib.network)} · ${esc(ib.security)}</span><span class="pill gray" dir="ltr">:${ib.port}</span>${eg}${missing ? `<span class="pill bad">${t('missingNode')}</span>` : ''}</div>
+      <span class="pill">${esc(ib.protocol)}</span><span class="pill gray" dir="ltr">${esc(ib.network)} · ${esc(ib.security)}</span><span class="pill gray" dir="ltr">:${ib.port}</span>${ib.onNode ? `<span class="pill">${t('cdnPill')}</span>` : ''}${eg}${missing ? `<span class="pill bad">${t('missingNode')}</span>` : ''}</div>
       <div class="actions"><label class="switch"><input type="checkbox" data-a="en" ${ib.enabled ? 'checked' : ''}><span>${t('enabled')}</span></label>
-      <label style="min-width:170px"><span>${t('exit')}</span><select data-a="exit">${exitOptions(ib.exit)}</select></label>${egSel}
-      <button class="btn small danger" data-a="del">${t('del')}</button></div></div>
-      <p class="muted mono">${ib.sni ? 'SNI ' + esc(ib.sni) + ' · ' : ''}${ib.path ? 'path ' + esc(ib.path) + ' · ' : ''}${ib.clients} ${t('clients')}</p></div>`;
+      <label style="min-width:170px"><span>${t('exit')}</span><select data-a="exit">${ib.onNode ? exitOptions(ib.exit).replace(/^<option value="">[^<]*<\/option>/, '') : exitOptions(ib.exit)}</select></label>${egSel}
+      ${ib.onNode ? `<button class="btn small" data-a="cdn">${t('cdnEdit')}</button>` : ''}<button class="btn small danger" data-a="del">${t('del')}</button></div></div>
+      <p class="muted mono">${ib.sni ? 'SNI ' + esc(ib.sni) + ' · ' : ''}${ib.path ? 'path ' + esc(ib.path) + ' · ' : ''}${ib.onNode && ib.cdnAddrs && ib.cdnAddrs.length ? esc(ib.cdnAddrs.join(', ')) + ' · ' : ''}${ib.clients} ${t('clients')}</p></div>`;
   }).join('') : `<div class="card empty">${t('noInbounds')}</div>`;
   el.querySelectorAll('[data-a]').forEach(b => {
     const id = b.closest('[data-id]').dataset.id;
+    if (b.dataset.a === 'cdn') { b.onclick = () => editCDN(S.inbounds.find(x => x.id === id)); return; }
     const h = async () => {
       try {
         if (b.dataset.a === 'en') await api('inbounds/' + id, { method: 'PUT', body: { enabled: b.checked } });
@@ -730,6 +745,22 @@ function renderInbounds() {
     if (b.tagName === 'BUTTON') b.onclick = h; else b.onchange = h;
   });
 }
+function editCDN(ib) {
+  const m = modal(`<h3>${t('cdnEdit')} — ${esc(ib.remark)}</h3><form class="form" id="cf">
+    <p class="muted full" dir="ltr">${esc(ib.sni)} :${ib.port} ${esc(ib.path)}</p>
+    <label class="full"><span>${t('cdnAddrs')}</span><textarea class="ports" name="addrs" rows="4">${esc((ib.cdnAddrs || []).join('\n'))}</textarea></label>
+    <p class="muted full">${t('cdnNewCert')}</p>
+    <label class="full"><span>${t('cdnCert')}</span><textarea class="ports" name="cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+    <label class="full"><span>${t('cdnKey')}</span><textarea class="ports" name="key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
+    <p class="err full" id="cfErr"></p>
+    <div class="actions full"><button type="button" class="btn" id="cfx">${t('cancel')}</button><button class="btn primary">${t('save')}</button></div></form>`);
+  m.querySelector('#cfx').onclick = closeModal;
+  m.querySelector('#cf').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    try { await api('inbounds/' + ib.id, { method: 'PUT', body: { cdnAddrs: f.get('addrs'), cert: f.get('cert'), key: f.get('key') } }); closeModal(); toast('OK'); load(); }
+    catch (er) { m.querySelector('#cfErr').textContent = er.message; }
+  };
+}
 $('#addInboundBtn').onclick = () => {
   const hasCert = S.status && S.status.hasCert;
   const m = modal(`<h3>${t('quick')}</h3><form class="form" id="if">
@@ -738,22 +769,37 @@ $('#addInboundBtn').onclick = () => {
     <label><span>${t('port')}</span><input name="port" type="number" min="1" max="65535"></label>
     <label class="rsni"><span>Reality SNI</span><input name="sni" placeholder="addons.mozilla.org" dir="ltr"></label>
     <label class="rpath hidden"><span>${t('path')}</span><input name="path" dir="ltr"></label>
+    <p class="cdn hidden full muted">${t('cdnHint')}</p>
+    <label class="cdn hidden"><span>${t('cdnDomain')}</span><input name="domain" placeholder="cdn.example.com" dir="ltr"></label>
+    <label class="cdn hidden full"><span>${t('cdnAddrs')}</span><textarea class="ports" name="addrs" rows="3" placeholder="104.16.0.1"></textarea></label>
+    <label class="cdn hidden full"><span>${t('cdnCert')}</span><textarea class="ports" name="cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+    <label class="cdn hidden full"><span>${t('cdnKey')}</span><textarea class="ports" name="key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
     <label><span>${t('exit')}</span><select name="exit">${exitOptions(S.nodes.find(n => n.state === 'ready')?.id || '')}</select></label>
     <label class="egsel"><span>${t('egress')}</span><select name="egress"><option value="warp">${t('egWarp')}</option><option value="v6">${t('egV6')}</option></select></label>
     <label class="switch full"><input type="checkbox" name="addAll" checked><span>${t('addAll')}</span></label>
     <p class="err full" id="ifErr"></p>
     <div class="actions full"><button type="button" class="btn" id="ifx">${t('cancel')}</button><button class="btn primary">${t('create')}</button></div></form>`);
   const sel = m.querySelector('[name=preset]');
-  const upd = () => { m.querySelector('.rsni').classList.toggle('hidden', sel.value !== 'reality'); m.querySelector('.rpath').classList.toggle('hidden', !['ws-tls', 'xhttp-tls', 'vmess'].includes(sel.value)); };
+  const portIn = m.querySelector('[name=port]'), portLbl = portIn.previousElementSibling;
+  const upd = () => {
+    const cdn = sel.value === 'cdn';
+    m.querySelector('.rsni').classList.toggle('hidden', sel.value !== 'reality'); m.querySelector('.rpath').classList.toggle('hidden', !['ws-tls', 'xhttp-tls', 'vmess', 'cdn'].includes(sel.value));
+    m.querySelectorAll('.cdn').forEach(x => x.classList.toggle('hidden', !cdn));
+    portLbl.textContent = cdn ? t('cdnPort') : t('port'); portIn.placeholder = cdn ? '443' : '';
+    const d = m.querySelector('[name=exit] option[value=""]'); if (d) d.disabled = cdn;
+    if (cdn && !m.querySelector('[name=exit]').value) { const o = m.querySelector('[name=exit] option:not([value=""])'); if (o) { m.querySelector('[name=exit]').value = o.value; updEg(); } }
+  };
   const exitSel = m.querySelector('[name=exit]');
-  const updEg = () => m.querySelector('.egsel').classList.toggle('hidden', !exitSel.value);
+  function updEg() { m.querySelector('.egsel').classList.toggle('hidden', !exitSel.value); }
   exitSel.onchange = updEg; updEg();
   sel.onchange = upd; upd();
   m.querySelector('#ifx').onclick = closeModal;
   m.querySelector('#if').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     try {
-      const r = await api('inbounds', { method: 'POST', body: { preset: f.get('preset'), remark: f.get('remark'), port: +f.get('port') || 0, sni: f.get('sni'), path: f.get('path'), exit: f.get('exit'), egress: f.get('egress') || 'warp', addAll: !!f.get('addAll') } });
+      const cdn = f.get('preset') === 'cdn';
+      if (cdn && !f.get('exit')) throw new Error(t('cdnNeedNode'));
+      const r = await api('inbounds', { method: 'POST', body: { preset: f.get('preset'), remark: f.get('remark'), port: +f.get('port') || 0, sni: cdn ? f.get('domain') : f.get('sni'), path: f.get('path'), exit: f.get('exit'), egress: f.get('egress') || 'warp', addAll: !!f.get('addAll'), cdnAddrs: cdn ? f.get('addrs') : '', cert: cdn ? f.get('cert') : '', key: cdn ? f.get('key') : '' } });
       closeModal(); if (r.warning) toast(r.warning, 6000); load();
     } catch (er) { m.querySelector('#ifErr').textContent = er.message; }
   };

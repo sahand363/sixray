@@ -60,6 +60,8 @@ type LinkConfig struct {
 	// and the Psiphon countries to run
 	Paths     []LinkPath `json:"paths,omitempty"`
 	Countries []string   `json:"countries,omitempty"`
+	// since 0.5.0: CDN inbounds that run on this node (cdn.go)
+	Inbounds []CDNInbound `json:"cdnInbounds,omitempty"`
 }
 
 type LinkPath struct {
@@ -81,6 +83,8 @@ type NodeConf struct {
 	// since 0.2.2: local SOCKS inbound of this node's Xray that sends
 	// everything into WARP; every Psiphon uses it as its upstream proxy
 	PsiUpPort int `json:"psiUpPort,omitempty"`
+	// since 0.5.0: Xray API port for the CDN clients' traffic counters
+	StatsPort int `json:"statsPort,omitempty"`
 }
 
 func nodePath(f string) string {
@@ -198,6 +202,13 @@ func BuildNodeConfig(c *NodeConf) M {
 			M{"type": "field", "user": user, "outboundTag": rest})
 	}
 	rules = append(rules, M{"type": "field", "outboundTag": "block", "ip": []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "fc00::/7", "fe80::/10", "::1/128"}})
+	var cdnIn []CDNInbound
+	if c.Link != nil {
+		cdnIn = c.Link.Inbounds
+	}
+	ci, cr := cdnNodeParts(cdnIn, rest)
+	inbounds = append(inbounds, ci...)
+	rules = append(rules, cr...)
 	if paths[pathV6] {
 		// IPv6-only path: names with an AAAA record and IPv6 literals go
 		// direct, everything else (IPv4) is refused, no WARP
@@ -212,7 +223,7 @@ func BuildNodeConfig(c *NodeConf) M {
 		M{"type": "field", "outboundTag": "direct", "ip": []string{"::/0"}},
 		M{"type": "field", "outboundTag": rest, "network": "tcp,udp"})
 	outbounds = append(outbounds, M{"tag": "block", "protocol": "blackhole"})
-	return M{
+	cfg := M{
 		"log": M{"loglevel": "warning"},
 		"dns": M{
 			"servers":       []string{ipv6DNSPrimary, ipv6DNSFallback},
@@ -225,6 +236,13 @@ func BuildNodeConfig(c *NodeConf) M {
 		// IPIfNonMatch, 0.1.x sent every name to WARP via the catch-all rule)
 		"routing": M{"domainStrategy": "IPOnDemand", "rules": rules},
 	}
+	if len(ci) > 0 && c.StatsPort > 0 {
+		// traffic counters for the CDN clients only (level 1)
+		cfg["api"] = M{"tag": "api", "listen": fmt.Sprintf("127.0.0.1:%d", c.StatsPort), "services": []string{"StatsService"}}
+		cfg["stats"] = M{}
+		cfg["policy"] = M{"levels": M{"1": M{"statsUserUplink": true, "statsUserDownlink": true}}}
+	}
+	return cfg
 }
 
 func applyNodeXray(c *NodeConf) error {
@@ -441,7 +459,7 @@ func (a *nodeAgent) routes() http.Handler {
 	}))
 	mux.HandleFunc("POST /v1/config", a.auth(func(w http.ResponseWriter, r *http.Request) {
 		var l LinkConfig
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&l); err != nil || l.UUID == "" || l.RealityPriv == "" {
+		if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&l); err != nil || l.UUID == "" || l.RealityPriv == "" {
 			jsonErr(w, 400, "bad link config")
 			return
 		}
@@ -467,6 +485,17 @@ func (a *nodeAgent) routes() http.Handler {
 			c.IPv4Block = *l.IPv4Block
 		}
 		l.IPv4Block = nil
+		if err := checkNodeInbounds(&c, l.Inbounds); err != nil {
+			jsonErr(w, 409, err.Error())
+			return
+		}
+		if len(l.Inbounds) > 0 && c.StatsPort == 0 {
+			avoid := map[int]bool{c.APIPort: true, c.LinkPort: true, c.ProbePort: true, c.PsiUpPort: true}
+			for _, ib := range l.Inbounds {
+				avoid[ib.Port] = true
+			}
+			c.StatsPort = freePort(20000, 30000, avoid)
+		}
 		l.Countries = normCountries(l.Countries)
 		c.Link = &l
 		c.Cfon = copyCfon(c.Cfon) // do not change the running config's map
@@ -492,6 +521,17 @@ func (a *nodeAgent) routes() http.Handler {
 		go func() { time.Sleep(2 * time.Second); a.probeWarp() }()
 		go a.cfonReconcile(removed)
 		writeJSON(w, a.status())
+	}))
+	mux.HandleFunc("GET /v1/stats", a.auth(func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		c := *a.conf
+		a.mu.Unlock()
+		u, err := nodeUserStats(&c)
+		if err != nil {
+			jsonErr(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"users": u})
 	}))
 	mux.HandleFunc("POST /v1/warpplus", a.auth(func(w http.ResponseWriter, r *http.Request) {
 		// 0.2.0/0.2.1 panels sent warp-plus here; since 0.2.2 the agent runs

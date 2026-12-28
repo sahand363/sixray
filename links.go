@@ -40,13 +40,19 @@ func (a *App) clientLink(st *State, ib *Inbound, c *Client) string {
 // clientLinkAs builds the link of a client in an inbound; cc != "" is the
 // client's copy for one Psiphon country (its own UUID / password).
 func (a *App) clientLinkAs(st *State, ib *Inbound, c *Client, cc, remark string) string {
+	return a.clientLinkAt(st, ib, c, cc, remark, a.linkHost(ib))
+}
+
+// clientLinkAt: the link with a given address (a CDN inbound has one link
+// per clean Cloudflare IP).
+func (a *App) clientLinkAt(st *State, ib *Inbound, c *Client, cc, remark, at string) string {
 	if cc != "" {
 		cp := *c
 		cp.UUID = derivedUUID(c.UUID, cfonPrefix+cc)
 		cp.Password = derivedPass(c.Password, cfonPrefix+cc)
 		c = &cp
 	}
-	host := bracketHost(a.linkHost(ib))
+	host := bracketHost(at)
 	addr := host + ":" + strconv.Itoa(ib.Port)
 	name := url.PathEscape(remark)
 	q := url.Values{}
@@ -118,6 +124,17 @@ func (a *App) clientLinks(st *State, c *Client, withName ...bool) []linkItem {
 	for _, id := range c.Inbounds {
 		ib := st.Inbound(id)
 		if ib == nil || !ib.Enabled {
+			continue
+		}
+		if ib.OnNode {
+			addrs := cdnLinkAddrs(ib)
+			for i, at := range addrs {
+				r := a.remark(ib, c, st)
+				if len(addrs) > 1 {
+					r += fmt.Sprintf(" #%d", i+1)
+				}
+				out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, ib, c, "", r, at)})
+			}
 			continue
 		}
 		out = append(out, linkItem{Inbound: ib.ID, Remark: a.remark(ib, c, st), Link: a.clientLink(st, ib, c)})

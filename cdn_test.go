@@ -1,0 +1,134 @@
+package main
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
+	"math/big"
+	"strings"
+	"testing"
+	"time"
+)
+
+func testCert(t *testing.T, names ...string) (string, string) {
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: names[0]}, DNSNames: names,
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kb, _ := x509.MarshalECPrivateKey(k)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
+		string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kb}))
+}
+
+func TestCDNHelpers(t *testing.T) {
+	a, err := parseCDNAddrs(" 104.16.1.1, 104.17.2.2\nfast.example.com ، 104.16.1.1 [2606:4700::1]")
+	if err != nil || strings.Join(a, " ") != "104.16.1.1 104.17.2.2 fast.example.com 2606:4700::1" {
+		t.Fatalf("addrs %v %v", a, err)
+	}
+	if _, err := parseCDNAddrs("bad_host!"); err == nil {
+		t.Fatal("bad address accepted")
+	}
+	c, k := testCert(t, "*.example.com")
+	if err := checkNodeCert(c, k, "cdn.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkNodeCert(c, k, "other.org"); err == nil {
+		t.Fatal("wrong domain accepted")
+	}
+	if !cfPortOK(2053) || cfPortOK(80) {
+		t.Fatal("cf ports")
+	}
+}
+
+func cdnState(t *testing.T) *State {
+	c, k := testCert(t, "cdn.example.com")
+	n := &Node{ID: "n1", Name: "de", IPv6: "2001:db8::1", LinkPort: 32000, LinkUUID: "11111111-1111-1111-1111-111111111111",
+		RealityPub: "pub", RealityPriv: "priv", SNI: "a.com", ShortID: "ab", APIPort: 31000, APIFP: "x", State: "ready"}
+	ib := &Inbound{ID: "c1", Tag: "in-c1", Remark: "CDN", Preset: "cdn", Protocol: "vless", Network: "xhttp", Security: "tls",
+		Port: 443, Path: "/p", SNI: "cdn.example.com", Exit: "n1", Egress: egressWarp, Enabled: true, OnNode: true,
+		CDNAddrs: []string{"104.16.1.1", "104.17.2.2"}, NodeCert: c, NodeKey: k}
+	ib2 := &Inbound{ID: "r1", Tag: "in-r1", Preset: "reality", Protocol: "vless", Network: "tcp", Security: "reality", Port: 443,
+		SNI: "a.com", Dest: "a.com:443", Exit: "n1", Enabled: true}
+	return &State{Nodes: []*Node{n}, Inbounds: []*Inbound{ib, ib2}, Clients: []*Client{
+		{ID: "1", Name: "alice", UUID: "22222222-2222-2222-2222-222222222222", Inbounds: []string{"c1", "r1"}, Enabled: true},
+		{ID: "2", Name: "bob", UUID: "33333333-3333-3333-3333-333333333333", Inbounds: []string{"c1"}, Enabled: true, Reason: "expired"},
+	}}
+}
+
+func TestCDNIranAndNode(t *testing.T) {
+	st := cdnState(t)
+	// Iran: the CDN inbound is not on the Iran Xray, its port is free here
+	cfg := BuildIranConfig(st)
+	b, _ := json.Marshal(cfg)
+	if strings.Contains(string(b), "in-c1") {
+		t.Fatal("CDN inbound on the Iran Xray")
+	}
+	if st.UsedPorts(2053)[443] != true { // the reality inbound still uses 443 here
+		t.Fatal("reality port")
+	}
+	list := cdnInboundsFor(st, st.Nodes[0])
+	if len(list) != 1 || len(list[0].Users) != 1 || list[0].Users[0].Email != "alice" {
+		t.Fatalf("cdn list %+v", list)
+	}
+	// node
+	nc := &NodeConf{LinkPort: 32000, StatsPort: 21000, Link: &LinkConfig{UUID: "u", RealityPriv: "p", SNI: "a.com", Inbounds: list}, Warp: nil}
+	ncfg := BuildNodeConfig(nc)
+	nb, _ := json.Marshal(ncfg)
+	s := string(nb)
+	for _, want := range []string{`"tag":"cdn-in-c1"`, `"port":443`, `"network":"xhttp"`, `"security":"tls"`, `"email":"alice"`, `"level":1`, `"StatsService"`, `"-----BEGIN CERTIFICATE-----"`} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("node config lacks %s", want)
+		}
+	}
+	if strings.Contains(s, "bob") {
+		t.Fatal("expired client on the node")
+	}
+	// no CDN inbounds: no API on the node
+	nc.Link.Inbounds = nil
+	if _, ok := BuildNodeConfig(nc)["api"]; ok {
+		t.Fatal("api without CDN inbounds")
+	}
+	if cdnHash(nil) != "" || cdnHash(list) == "" {
+		t.Fatal("hash")
+	}
+}
+
+func TestCDNLinks(t *testing.T) {
+	st := cdnState(t)
+	a := &App{cfg: PanelConfig{PublicHost: "1.2.3.4"}}
+	links := a.clientLinks(st, st.Clients[0])
+	if len(links) != 3 {
+		t.Fatalf("links %+v", links)
+	}
+	l := links[0].Link
+	for _, want := range []string{"vless://22222222-2222-2222-2222-222222222222@104.16.1.1:443?", "sni=cdn.example.com", "host=cdn.example.com", "type=xhttp", "security=tls", "path=%2Fp"} {
+		if !strings.Contains(l, want) {
+			t.Fatalf("link %s lacks %s", l, want)
+		}
+	}
+	if !strings.Contains(links[1].Link, "@104.17.2.2:443") || !strings.HasSuffix(links[1].Remark, "#2") {
+		t.Fatalf("second link %+v", links[1])
+	}
+	st.Inbounds[0].CDNAddrs = nil
+	if l := a.clientLinks(st, st.Clients[0])[0].Link; !strings.Contains(l, "@cdn.example.com:443") {
+		t.Fatalf("domain link %s", l)
+	}
+}
+
+func TestCheckNodeInbounds(t *testing.T) {
+	c, k := testCert(t, "cdn.example.com")
+	nc := &NodeConf{APIPort: 31000, LinkPort: 32000}
+	if err := checkNodeInbounds(nc, []CDNInbound{{Tag: "a", Port: 32000, Path: "/x", Cert: c, Key: k}}); err == nil {
+		t.Fatal("link port accepted")
+	}
+	if err := checkNodeInbounds(nc, []CDNInbound{{Tag: "a", Port: 2053, Path: "/x", Cert: c, Key: "bad"}}); err == nil {
+		t.Fatal("bad key accepted")
+	}
+}

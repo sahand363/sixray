@@ -450,7 +450,7 @@ func (a *App) pushNode(id string) error {
 	if n == nil {
 		return errors.New("no such node")
 	}
-	if nodeUsesPaths(st, n) {
+	if nodeUsesPaths(st, n) || nodeHasCDN(st, n) {
 		var s AgentStatus
 		if err := agentCall(n, "GET", "/v1/status", nil, nil, &s, 20*time.Second); err != nil {
 			return err
@@ -458,6 +458,9 @@ func (a *App) pushNode(id string) error {
 		need := minPathAgent
 		if len(n.Countries) > 0 {
 			need = minPsiphonAgent
+		}
+		if nodeHasCDN(st, n) {
+			need = minCDNAgent
 		}
 		if versionLess(s.Version, need) {
 			a.nodeLog(id, "Agent v%s is older than %s: sending agent v%s first ...", s.Version, need, version)
@@ -475,11 +478,14 @@ func (a *App) pushNodeConfig(id string) error {
 	if n == nil {
 		return errors.New("no such node")
 	}
-	b, _ := json.Marshal(linkConfigOf(n))
+	l := linkConfigOf(n)
+	l.Inbounds = cdnInboundsFor(st, n)
+	b, _ := json.Marshal(l)
 	var s AgentStatus
 	if err := agentCall(n, "POST", "/v1/config", bytes.NewReader(b), nil, &s, 90*time.Second); err != nil {
 		return err
 	}
+	cdnPushed.Store(id, cdnHash(l.Inbounds))
 	a.setNode(id, func(n *Node) { n.Agent, n.LastSeen = &s, time.Now().Unix() })
 	return nil
 }
@@ -584,6 +590,9 @@ func (a *App) pollLoop() {
 				}
 			}
 			wg.Wait()
+			if st, err := a.store.Get(); err == nil {
+				a.syncCDNNodes(st) // retries a CDN push that failed
+			}
 		}
 		time.Sleep(30 * time.Second)
 	}
