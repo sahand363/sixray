@@ -705,7 +705,7 @@ Object.assign(T.en, {
   cdnAddrs: 'Addresses for the links (clean Cloudflare IPs, one per line; empty = the domain)', cdnPort: 'Port (empty = auto)',
   cdnHint: 'Clients connect to Cloudflare, Cloudflare to the node over IPv6; the Iran server carries none of this traffic. In Cloudflare: an AAAA record for the domain → the node IPv6, orange cloud (Proxied); SSL/TLS mode Full (strict); SSL/TLS → Origin Server → Create certificate, paste the certificate and key here. REALITY cannot go through Cloudflare, so this is XHTTP + TLS. One link per address.',
   ibEdit: 'Edit', portFix: 'Port', cdnPortFix: 'Port (443, 2053, 2083, 2087, 2096, 8443)', pathFix: 'Path', editLinks: 'Changing the port, path or domain changes the clients\' links: they update their subscription.',
-  cdnTest: 'Test', ct_agent: 'Node agent', ct_node_xray: 'Xray on the node', ct_port_on_node: 'Port on the node', ct_from_outside: 'Port from outside (from the Iran server)', ct_DNS: 'Domain in Cloudflare (orange cloud)', ct_via_Cloudflare: 'Through Cloudflare to the node',
+  cdnTest: 'Test', ct_agent: 'Node agent', ct_node_xray: 'Xray on the node', ct_port_on_node: 'Port on the node', ct_from_outside: 'Port from outside (from the Iran server)', ct_DNS: 'Domain in Cloudflare (orange cloud)', ct_via_Cloudflare: 'Through Cloudflare to the node', ct_warp: 'WARP on the node (IPv4)',
   cdnNeedNode: 'A CDN inbound runs on a node: choose the exit node.', cdnPill: 'CDN · on node', cdnEdit: 'CDN settings', cdnNewCert: 'New certificate (empty = keep)', save: 'Save',
 });
 Object.assign(T.fa, {
@@ -713,7 +713,7 @@ Object.assign(T.fa, {
   cdnAddrs: 'آدرس‌های لینک (آی‌پی تمیز Cloudflare، هر خط یکی؛ خالی = خود دامنه)', cdnPort: 'پورت (خالی = خودکار)',
   cdnHint: 'کاربر به Cloudflare وصل می‌شود و Cloudflare با IPv6 به نود؛ هیچ ترافیکی از سرور ایران رد نمی‌شود. در Cloudflare: رکورد AAAA دامنه به IPv6 نود با ابر نارنجی (Proxied)؛ حالت SSL/TLS روی Full (strict)؛ از SSL/TLS → Origin Server → Create certificate گواهی بسازید و گواهی و کلید را اینجا بگذارید. REALITY از Cloudflare رد نمی‌شود، پس این XHTTP + TLS است. برای هر آدرس یک لینک ساخته می‌شود.',
   ibEdit: 'ویرایش', portFix: 'پورت', cdnPortFix: 'پورت (443، 2053، 2083، 2087، 2096، 8443)', pathFix: 'مسیر', editLinks: 'با عوض کردن پورت، مسیر یا دامنه لینک کاربران عوض می‌شود: سابسکریپشن را به‌روز کنند.',
-  cdnTest: 'تست', ct_agent: 'ایجنت نود', ct_node_xray: 'Xray روی نود', ct_port_on_node: 'پورت روی نود', ct_from_outside: 'پورت از بیرون (از سرور ایران)', ct_DNS: 'دامنه در Cloudflare (ابر نارنجی)', ct_via_Cloudflare: 'از Cloudflare تا نود',
+  cdnTest: 'تست', ct_agent: 'ایجنت نود', ct_node_xray: 'Xray روی نود', ct_port_on_node: 'پورت روی نود', ct_from_outside: 'پورت از بیرون (از سرور ایران)', ct_DNS: 'دامنه در Cloudflare (ابر نارنجی)', ct_via_Cloudflare: 'از Cloudflare تا نود', ct_warp: 'WARP روی نود (IPv4)',
   cdnNeedNode: 'اینباند CDN روی نود اجرا می‌شود: نود خروجی را انتخاب کنید.', cdnPill: 'CDN · روی نود', cdnEdit: 'تنظیمات CDN', cdnNewCert: 'گواهی جدید (خالی = همان قبلی)', save: 'ذخیره',
 });
 function exitOptions(sel) {

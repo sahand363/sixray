@@ -135,6 +135,14 @@ func (a *App) clientLinks(st *State, c *Client, withName ...bool) []linkItem {
 				}
 				out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, ib, c, "", r, at)})
 			}
+			// country links through the first address (since 0.5.2)
+			for _, cc := range countriesFor(st, ib) {
+				r := countryRemark(ib, cc)
+				if len(withName) > 0 && withName[0] {
+					r += " (" + c.Name + ")"
+				}
+				out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, ib, c, cc, r, addrs[0]), Country: cc})
+			}
 			continue
 		}
 		out = append(out, linkItem{Inbound: ib.ID, Remark: a.remark(ib, c, st), Link: a.clientLink(st, ib, c)})

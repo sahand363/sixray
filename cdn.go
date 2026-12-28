@@ -62,6 +62,9 @@ type CDNInbound struct {
 	Key    string    `json:"key"`
 	Egress string    `json:"egress"`
 	Users  []CDNUser `json:"users"`
+	// since 0.5.2: Psiphon countries; Users then also holds each client's
+	// copy per country (email "name~DE", its own UUID)
+	Countries []string `json:"countries,omitempty"`
 }
 
 type CDNUser struct {
@@ -79,9 +82,13 @@ func cdnInboundsFor(st *State, n *Node) []CDNInbound {
 		}
 		ni := CDNInbound{Tag: ib.Tag, Port: ib.Port, Path: ib.Path, SNI: ib.SNI, Cert: ib.NodeCert, Key: ib.NodeKey,
 			Egress: orDefault(ib.Egress, egressWarp), Users: []CDNUser{}}
+		ni.Countries = countriesFor(st, ib)
 		for _, c := range st.Clients {
 			if c.Active() && clientIn(c, ib.ID) {
 				ni.Users = append(ni.Users, CDNUser{ID: c.UUID, Email: c.Name})
+				for _, cc := range ni.Countries {
+					ni.Users = append(ni.Users, CDNUser{ID: derivedUUID(c.UUID, cfonPrefix+cc), Email: countryEmail(c.Name, cc)})
+				}
 			}
 		}
 		out = append(out, ni)
@@ -215,6 +222,7 @@ func (a *App) nodeCDNStats(st *State) (up, down map[string]int64, perNode map[st
 		}
 		var nu, nd int64
 		for name, v := range r.Users {
+			name, _, _ = strings.Cut(name, "~") // country copies count to the client
 			up[name] += v[0]
 			down[name] += v[1]
 			nu += v[0]
@@ -229,9 +237,32 @@ func (a *App) nodeCDNStats(st *State) (up, down map[string]int64, perNode map[st
 
 // cdnNodeParts: the CDN inbounds and their routing rules for the node's
 // Xray. rest is the IPv4 exit ("warp", or "block" with no WARP).
-func cdnNodeParts(list []CDNInbound, rest string) (inbounds, rules []M) {
+func cdnNodeParts(list []CDNInbound, rest string, cfonOut map[string]string) (inbounds, rules []M) {
 	for _, ib := range list {
 		tag := "cdn-" + ib.Tag
+		// country copies first: TCP into that country's Psiphon, QUIC
+		// refused (Psiphon has no UDP), other UDP through WARP; a country
+		// whose Psiphon is not running is blocked rather than leaked
+		for _, cc := range ib.Countries {
+			emails := []string{}
+			for _, u := range ib.Users {
+				if strings.HasSuffix(u.Email, "~"+cc) {
+					emails = append(emails, u.Email)
+				}
+			}
+			if len(emails) == 0 {
+				continue
+			}
+			out, ok := cfonOut[cc]
+			if !ok {
+				rules = append(rules, M{"type": "field", "inboundTag": []string{tag}, "user": emails, "outboundTag": "block"})
+				continue
+			}
+			rules = append(rules,
+				M{"type": "field", "inboundTag": []string{tag}, "user": emails, "network": "tcp", "outboundTag": out},
+				M{"type": "field", "inboundTag": []string{tag}, "user": emails, "network": "udp", "port": "443", "outboundTag": "block"},
+				M{"type": "field", "inboundTag": []string{tag}, "user": emails, "outboundTag": rest})
+		}
 		users := []M{}
 		for _, u := range ib.Users {
 			users = append(users, M{"id": u.ID, "email": u.Email, "level": 1})
@@ -560,6 +591,13 @@ func (a *App) handleCDNTest(w http.ResponseWriter, r *http.Request) {
 			xi = orDefault(s.XrayError, "not running")
 		}
 		out = append(out, check{"node xray", s.XrayActive && s.XrayError == "", xi})
+		if ib.Egress != egressV6 {
+			wi := "IPv4 sites go out through WARP: " + orDefault(s.WarpIP, "ok")
+			if !s.WarpOK {
+				wi = "WARP is not working on the node, so IPv4 sites do not open: " + orDefault(s.WarpError, "no WARP account")
+			}
+			out = append(out, check{"warp", s.WarpOK, wi})
+		}
 		var ports []CDNPort
 		if err := agentCall(n, "GET", "/v1/cdnports", nil, nil, &ports, 20*time.Second); err == nil {
 			for _, p := range ports {

@@ -195,7 +195,7 @@ func BuildNodeConfig(c *NodeConf) M {
 		}
 		tag := "cfon-" + cc
 		outbounds = append(outbounds, M{"tag": tag, "protocol": "socks",
-			"settings": M{"servers": []M{{"address": "127.0.0.1", "port": in.Port}}}})
+			"settings": socksTo("127.0.0.1", in.Port)})
 		rules = append(rules,
 			M{"type": "field", "user": user, "network": "tcp", "outboundTag": tag},
 			M{"type": "field", "user": user, "network": "udp", "port": "443", "outboundTag": "block"},
@@ -206,7 +206,14 @@ func BuildNodeConfig(c *NodeConf) M {
 	if c.Link != nil {
 		cdnIn = c.Link.Inbounds
 	}
-	ci, cr := cdnNodeParts(cdnIn, rest)
+	// Psiphon outbounds that exist in this config (tag "cfon-XX")
+	cfonOut := map[string]string{}
+	for _, o := range outbounds {
+		if tag, _ := o["tag"].(string); strings.HasPrefix(tag, "cfon-") {
+			cfonOut[strings.TrimPrefix(tag, "cfon-")] = tag
+		}
+	}
+	ci, cr := cdnNodeParts(cdnIn, rest, cfonOut)
 	inbounds = append(inbounds, ci...)
 	rules = append(rules, cr...)
 	if paths[pathV6] {
@@ -246,6 +253,7 @@ func BuildNodeConfig(c *NodeConf) M {
 }
 
 func applyNodeXray(c *NodeConf) error {
+	setXrayForms(xrayVersion(c.xray()))
 	cfg := BuildNodeConfig(c)
 	svcName := nodeXrayUnit
 	if os.Getenv("SIXRAY_NODE_DIR") != "" {

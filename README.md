@@ -8,8 +8,10 @@ Run it as root on the **Iran (main) server**. It asks nothing, installs the pane
 
 ## What's new in v0.5.2
 
+- **Xray 26.12.22 fix on nodes (important):** the new Xray no longer reads the nested `servers` form of SOCKS outbounds, so a node with Psiphon countries could not start its Xray. Nodes now write the flat form (Xray 25.10 and later; older Xray keeps the old form).
+- **Countries on CDN inbounds:** a CDN inbound with the WARP exit now gets the node's Psiphon countries too (one extra link per country, "🇩🇪 DE - name", through the first link address).
 - **Edit inbounds:** every inbound card has Edit: name, port and path; on a CDN inbound also the domain, the link addresses and a new certificate. A port that fails on the node is put back.
-- **Test on CDN inbounds:** checks the node agent, Xray on the node, who holds the port on the node, whether the port answers from outside, whether the domain goes through Cloudflare (orange cloud), and whether Cloudflare reaches the node (52x errors explained).
+- **Test on CDN inbounds:** checks the node agent, Xray on the node, who holds the port on the node, whether the port answers from outside, whether the domain goes through Cloudflare (orange cloud), and whether Cloudflare reaches the node (52x errors explained), and WARP on the node for IPv4.
 
 ## What's new in v0.5.1
 
@@ -87,8 +89,10 @@ SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
 
 **تغییرات v0.5.2**
+- **رفع مشکل Xray 26.12.22 روی نود (مهم):** Xray جدید شکل قدیمی `servers` خروجی SOCKS را نمی‌خواند و نودی که کشورهای Psiphon داشت Xray‌اش بالا نمی‌آمد. حالا شکل جدید نوشته می‌شود (Xray 25.10 به بعد؛ نسخه قدیمی‌تر همان شکل قبلی).
+- **کشورها روی اینباند CDN:** اینباند CDN با خروجی WARP حالا کشورهای Psiphon نود را هم می‌گیرد (برای هر کشور یک لینک اضافه «🇩🇪 DE - نام»، با اولین آدرس لینک).
 - **ویرایش اینباند:** روی هر کارت دکمه «ویرایش»: نام، پورت و مسیر؛ برای اینباند CDN دامنه، آدرس‌های لینک و گواهی جدید هم. اگر پورت جدید روی نود جواب ندهد، همان قبلی برمی‌گردد.
-- **تست اینباند CDN:** ایجنت نود، Xray نود، اینکه چه برنامه‌ای پورت را روی نود گرفته، جواب دادن پورت از بیرون، رد شدن دامنه از Cloudflare (ابر نارنجی) و رسیدن Cloudflare به نود (با توضیح خطاهای 52x) را چک می‌کند.
+- **تست اینباند CDN:** ایجنت نود، Xray نود، اینکه چه برنامه‌ای پورت را روی نود گرفته، جواب دادن پورت از بیرون، رد شدن دامنه از Cloudflare (ابر نارنجی) رسیدن Cloudflare به نود (با توضیح خطاهای 52x) و WARP نود برای IPv4 را چک می‌کند.
 
 **تغییرات v0.5.1**
 - **اینباند CDN خودش پورت انتخاب می‌کند:** پورت را خالی بگذارید؛ نود می‌گوید کدام پورت‌های HTTPS کلودفلر (443، 2053، 2083، 2087، 2096، 8443) رویش آزادند و SixRay اولین آزاد را برمی‌دارد.

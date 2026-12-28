@@ -176,3 +176,45 @@ func TestCDNPortScanAndReach(t *testing.T) {
 		t.Fatal("closed port answered")
 	}
 }
+
+func TestCDNCountries(t *testing.T) {
+	st := cdnState(t)
+	n := st.Nodes[0]
+	n.Countries = []string{"DE"}
+	n.Agent = &AgentStatus{Paths: []string{"warp", "v6", cfonPrefix + "DE"}}
+	list := cdnInboundsFor(st, n)
+	if len(list[0].Countries) != 1 || len(list[0].Users) != 2 || list[0].Users[1].Email != "alice~DE" {
+		t.Fatalf("country copies %+v", list[0])
+	}
+	nc := &NodeConf{LinkPort: 32000, StatsPort: 21000, Warp: &WarpAccount{PrivateKey: "k", PeerPublic: "p", AddrV4: "172.16.0.2", AddrV6: "2606::1", Endpoint: "[2606::2]:2408"},
+		Cfon: map[string]*CfonInst{"DE": {Port: 40001}},
+		Link: &LinkConfig{UUID: "u", RealityPriv: "p", SNI: "a.com", Paths: []LinkPath{{Name: cfonPrefix + "DE", UUID: "x"}}, Inbounds: list}}
+	b, _ := json.Marshal(BuildNodeConfig(nc))
+	s := string(b)
+	if !strings.Contains(s, `"inboundTag":["cdn-in-c1"],"network":"tcp","outboundTag":"cfon-DE","type":"field","user":["alice~DE"]`) {
+		t.Fatalf("no country rule: %s", s)
+	}
+	a := &App{cfg: PanelConfig{PublicHost: "1.2.3.4"}}
+	links := a.clientLinks(st, st.Clients[0])
+	found := false
+	for _, l := range links {
+		if l.Country == "DE" && strings.Contains(l.Link, derivedUUID(st.Clients[0].UUID, cfonPrefix+"DE")+"@104.16.1.1:443") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no DE link %+v", links)
+	}
+}
+
+func TestSocksForm(t *testing.T) {
+	setXrayForms("26.12.22")
+	if s := socksTo("127.0.0.1", 9); s["port"] != 9 || s["servers"] != nil {
+		t.Fatalf("flat %v", s)
+	}
+	setXrayForms("25.9.11")
+	if s := socksTo("127.0.0.1", 9); s["servers"] == nil || xrayNestedVLESS {
+		t.Fatalf("nested %v", s)
+	}
+	setXrayForms("")
+}

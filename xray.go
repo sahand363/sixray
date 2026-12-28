@@ -59,7 +59,7 @@ const iranXrayHeader = "sixray"
 // countriesFor lists the Psiphon countries an inbound gets extra client
 // copies for: it must exit through a ready node with WARP egress.
 func countriesFor(st *State, ib *Inbound) []string {
-	if ib.Exit == "" || ib.Egress == egressV6 || ib.OnNode {
+	if ib.Exit == "" || ib.Egress == egressV6 {
 		return nil
 	}
 	n := st.Node(ib.Exit)
@@ -207,6 +207,25 @@ func xrayWantsNested(ver string) bool {
 // port and the user's fields side by side): Xray 25.9 and later read it,
 // and Xray 26.12.22 and later no longer read the old nested "vnext" form
 // (with it the Iran Xray did not start at all).
+// xrayNestedSocks: the installed Xray is older than 25.10 and only reads
+// the nested "servers" form of SOCKS outbounds (Psiphon exits on nodes).
+var xrayNestedSocks bool
+
+// setXrayForms picks the outbound forms for the installed Xray version.
+func setXrayForms(ver string) {
+	xrayNestedVLESS = xrayWantsNested(ver)
+	xrayNestedSocks = ver != "" && versionLess(ver, "25.10.0")
+}
+
+// socksTo: SOCKS outbound settings, flat since 0.5.2 (Xray 26.12.22 no
+// longer reads "servers", which stopped a node's Xray with countries).
+func socksTo(addr string, port int) M {
+	if xrayNestedSocks {
+		return M{"servers": []M{{"address": addr, "port": port}}}
+	}
+	return M{"address": addr, "port": port}
+}
+
 func vlessTo(addr string, port int, user M) M {
 	if xrayNestedVLESS {
 		return M{"vnext": []M{{"address": addr, "port": port, "users": []M{user}}}}

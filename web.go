@@ -94,7 +94,7 @@ func (a *App) applyIran() error {
 	if err != nil {
 		return err
 	}
-	xrayNestedVLESS = xrayWantsNested(xrayVersion(xrayBin()))
+	setXrayForms(xrayVersion(xrayBin()))
 	err = applyXrayConfig(xrayBin(), xrayConfigPath(a.dir), iranXrayUnit, BuildIranConfig(st), a.dir+"/backup")
 	a.syncCDNNodes(st)
 	a.errMu.Lock()
