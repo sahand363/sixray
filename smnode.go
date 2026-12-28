@@ -470,7 +470,7 @@ func (a *App) handleSMNodeGet(w http.ResponseWriter, r *http.Request) {
 	}
 	n := 0
 	for _, c := range st.Clients {
-		if validNodeEmail(c.Name) {
+		if c.BySubMaster() {
 			n++
 		}
 	}

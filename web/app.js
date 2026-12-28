@@ -731,18 +731,100 @@ $('#addInboundBtn').onclick = () => {
 };
 
 // ---------- clients ----------
-function renderClients() {
+// Since 0.4.0 the list is grouped: your own clients first, then a folder
+// for the clients SubMaster made (owner "submaster") and one for its free
+// trials (names sm-t-…). Inside the two folders clients are sorted by
+// state: active, ending soon (3 days or 10% left), paused, ended. A name
+// search and a month filter (created or expiry month; Persian calendar in
+// Persian) work across all of them. Folders remember open/closed.
+Object.assign(T.en, {
+  cfMine: 'Your clients', cfSM: 'SubMaster', cfTrial: 'Free trials', cfActive: 'Active', cfSoon: 'Ending soon', cfPaused: 'Paused', cfEnded: 'Ended',
+  cfSearch: 'Search name', cfAllMonths: 'All months', cfByCreated: 'Created in', cfByExpiry: 'Expires in', cfNone: 'Nothing matches.',
+  cfSMName: 'Managed by SubMaster: the name stays as it is.', cfCount: 'clients'
+});
+Object.assign(T.fa, {
+  cfMine: 'کاربران خودتان', cfSM: 'ساب‌مستر', cfTrial: 'تست رایگان', cfActive: 'فعال', cfSoon: 'نزدیک تمام شدن', cfPaused: 'متوقف', cfEnded: 'تمام‌شده',
+  cfSearch: 'جستجوی نام', cfAllMonths: 'همه ماه‌ها', cfByCreated: 'ساخته‌شده در', cfByExpiry: 'انقضا در', cfNone: 'موردی پیدا نشد.',
+  cfSMName: 'این کاربر را ساب‌مستر مدیریت می‌کند؛ نامش قابل تغییر نیست.', cfCount: 'کاربر'
+});
+const CF = { q: '', month: '', by: localStorage.getItem('sixray-cf-by') || 'created', open: JSON.parse(localStorage.getItem('sixray-cf-open') || '{}') };
+const cfFolder = c => c.owner === 'submaster' ? (/^sm-t-/i.test(c.name) ? 'trial' : 'sm') : 'mine';
+function cfState(c) {
+  if (!c.enabled) return 'paused';
+  if (c.reason) return 'ended';
+  const now = Date.now() / 1000, used = c.up + c.down;
+  if ((c.expiry && c.expiry - now < 3 * 86400) || (c.limitBytes && c.limitBytes - used < c.limitBytes * 0.1)) return 'soon';
+  return 'active';
+}
+// month key of a unix time: YYYY-MM, Persian (Jalali) when the panel is in Persian
+function cfMonth(ts) {
+  if (!ts) return '';
+  const d = new Date(ts * 1000);
+  if (lang !== 'fa') return d.toISOString().slice(0, 7);
+  const p = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', { year: 'numeric', month: 'numeric' }).formatToParts(d);
+  const y = p.find(x => x.type === 'year').value, m = p.find(x => x.type === 'month').value;
+  return y + '-' + String(m).padStart(2, '0');
+}
+function cfMonthName(k) {
+  if (lang !== 'fa') { const [y, m] = k.split('-'); return new Date(Date.UTC(+y, +m - 1, 15)).toLocaleDateString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+  const names = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+  const [y, m] = k.split('-'); return names[+m - 1] + ' ' + y;
+}
+const cfMonthOf = c => cfMonth(CF.by === 'expiry' ? c.expiry : c.created);
+function clientRow(c) {
+  const used = c.up + c.down, pct = c.limitBytes ? Math.min(100, used / c.limitBytes * 100) : 0;
+  const st = cfState(c);
+  const stp = !c.enabled ? `<span class="pill gray">${t('off')}</span>` : c.reason ? `<span class="pill bad">${t(c.reason)}</span>` : st === 'soon' ? `<span class="pill warn">${t('cfSoon')}</span>` : `<span class="pill ok">${t('active')}</span>`;
+  return `<div class="client" data-id="${c.id}"><div><div class="name">${esc(c.name)} ${stp}</div><div class="muted small">${c.inbounds.length} ${t('inbounds')}</div></div>
+    <div><div class="muted small">${t('used')}: ${fmtB(used)} / ${c.limitBytes ? fmtB(c.limitBytes) : t('unlimited')}</div>${c.limitBytes ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
+    <div class="muted small">${t('expires')}: ${date(c.expiry)}</div>
+    <div class="actions"><button class="btn small primary" data-a="links">${t('links')}</button><button class="btn small" data-a="edit">${t('edit')}</button>
+    <button class="btn small" data-a="tog">${c.enabled ? t('disable') : t('enable')}</button><button class="btn small" data-a="reset">${t('resetTraffic')}</button>
+    <button class="btn small danger" data-a="del">${t('del')}</button></div></div>`;
+}
+function renderClientTools() {
+  const box = $('#clientTools'); if (!box) return;
+  const months = [...new Set(S.clients.map(cfMonthOf).filter(Boolean))].sort().reverse();
+  if (CF.month && !months.includes(CF.month)) CF.month = '';
+  // the list reloads every 10 s: keep the search box (focus, cursor) and
+  // only redraw the controls when the language or the months change
+  const sig = lang + '|' + CF.by + '|' + months.join(',');
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.innerHTML = `<input id="cfQ" type="search" dir="auto" placeholder="${t('cfSearch')}" value="${esc(CF.q)}">
+    <select id="cfBy"><option value="created" ${CF.by === 'created' ? 'selected' : ''}>${t('cfByCreated')}</option><option value="expiry" ${CF.by === 'expiry' ? 'selected' : ''}>${t('cfByExpiry')}</option></select>
+    <select id="cfMonth"><option value="">${t('cfAllMonths')}</option>${months.map(m => `<option value="${m}" ${m === CF.month ? 'selected' : ''}>${cfMonthName(m)}</option>`).join('')}</select>`;
+  const q = box.querySelector('#cfQ');
+  q.oninput = () => { CF.q = q.value; renderClientList(); };
+  box.querySelector('#cfBy').onchange = e => { CF.by = e.target.value; CF.month = ''; localStorage.setItem('sixray-cf-by', CF.by); renderClientTools(); renderClientList(); };
+  box.querySelector('#cfMonth').onchange = e => { CF.month = e.target.value; renderClientList(); };
+}
+function renderClients() { renderClientTools(); renderClientList(); }
+function renderClientList() {
   const el = $('#clientList');
-  el.innerHTML = S.clients.length ? S.clients.map(c => {
-    const used = c.up + c.down, pct = c.limitBytes ? Math.min(100, used / c.limitBytes * 100) : 0;
-    const stp = !c.enabled ? `<span class="pill gray">${t('off')}</span>` : c.reason ? `<span class="pill bad">${t(c.reason)}</span>` : `<span class="pill ok">${t('active')}</span>`;
-    return `<div class="client" data-id="${c.id}"><div><div class="name">${esc(c.name)} ${stp}</div><div class="muted small">${c.inbounds.length} ${t('inbounds')}</div></div>
-      <div><div class="muted small">${t('used')}: ${fmtB(used)} / ${c.limitBytes ? fmtB(c.limitBytes) : t('unlimited')}</div>${c.limitBytes ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
-      <div class="muted small">${t('expires')}: ${date(c.expiry)}</div>
-      <div class="actions"><button class="btn small primary" data-a="links">${t('links')}</button><button class="btn small" data-a="edit">${t('edit')}</button>
-      <button class="btn small" data-a="tog">${c.enabled ? t('disable') : t('enable')}</button><button class="btn small" data-a="reset">${t('resetTraffic')}</button>
-      <button class="btn small danger" data-a="del">${t('del')}</button></div></div>`;
-  }).join('') : `<div class="empty">${t('noClients')}</div>`;
+  if (!S.clients.length) { el.innerHTML = `<div class="empty">${t('noClients')}</div>`; return; }
+  const q = CF.q.trim().toLowerCase(), filtering = !!(q || CF.month);
+  const list = S.clients.filter(c => (!q || c.name.toLowerCase().includes(q) || (c.note || '').toLowerCase().includes(q)) && (!CF.month || cfMonthOf(c) === CF.month));
+  const by = { mine: [], sm: [], trial: [] };
+  list.forEach(c => by[cfFolder(c)].push(c));
+  const order = ['active', 'soon', 'paused', 'ended'], label = { active: '🟢 ' + t('cfActive'), soon: '🟡 ' + t('cfSoon'), paused: '⏸ ' + t('cfPaused'), ended: '🔴 ' + t('cfEnded') };
+  const folder = (key, icon, title, cs) => {
+    if (!cs.length) return '';
+    const used = cs.reduce((n, c) => n + c.up + c.down, 0), groups = {};
+    cs.forEach(c => (groups[cfState(c)] = groups[cfState(c)] || []).push(c));
+    const open = filtering || CF.open[key];
+    return `<details class="cfold" data-fold="${key}" ${open ? 'open' : ''}><summary><span class="cfname">${icon} ${title}</span><span class="pill gray">${cs.length} ${t('cfCount')}</span><span class="muted small">${fmtB(used)}</span></summary>
+      ${order.filter(k => groups[k]).map(k => `<div class="cfgroup"><div class="cfgh">${label[k]} <span class="muted">(${groups[k].length})</span></div>${groups[k].map(clientRow).join('')}</div>`).join('')}</details>`;
+  };
+  const hasSM = by.sm.length || by.trial.length || S.clients.some(c => c.owner === 'submaster');
+  let html = '';
+  if (by.mine.length) html += (hasSM ? `<div class="cfgh cfmine">👤 ${t('cfMine')} <span class="muted">(${by.mine.length})</span></div>` : '') + by.mine.map(clientRow).join('');
+  html += folder('sm', '📦', t('cfSM'), by.sm) + folder('trial', '🧪', t('cfTrial'), by.trial);
+  el.innerHTML = html || `<div class="empty">${t('cfNone')}</div>`;
+  el.querySelectorAll('details[data-fold]').forEach(d => d.ontoggle = () => {
+    if (filtering) return; // opened by a search: not remembered
+    CF.open[d.dataset.fold] = d.open; localStorage.setItem('sixray-cf-open', JSON.stringify(CF.open));
+  });
   el.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
     const id = b.closest('[data-id]').dataset.id, c = S.clients.find(x => x.id === id);
     try {
@@ -767,7 +849,7 @@ function clientForm(c) {
   const edit = !!c;
   const daysLeft = c && c.expiry ? Math.max(1, Math.ceil((c.expiry - Date.now() / 1000) / 86400)) : 0;
   const m = modal(`<h3>${edit ? t('edit') : t('addClient')}</h3><form class="form" id="cf">
-    <label class="full"><span>${t('name')}</span><input name="name" required pattern="[A-Za-z0-9._@\\-]{1,32}" dir="ltr" value="${esc(c ? c.name : '')}"></label>
+    <label class="full"><span>${t('name')}</span><input name="name" required pattern="[A-Za-z0-9._@\\-]{1,32}" dir="ltr" value="${esc(c ? c.name : '')}" ${c && c.owner === 'submaster' ? 'readonly' : ''}>${c && c.owner === 'submaster' ? `<small class="muted">${t('cfSMName')}</small>` : ''}</label>
     <label><span>${t('days')}</span><input name="days" type="number" min="0" value="${edit ? daysLeft : 30}"></label>
     <label><span>${t('limitGb')}</span><input name="gb" type="number" min="0" step="0.1" value="${edit ? +(c.limitBytes / 1073741824).toFixed(2) : 0}"></label>
     <div class="checks">${S.inbounds.map(ib => `<label class="switch"><input type="checkbox" name="ib" value="${ib.id}" ${(!edit || c.inbounds.includes(ib.id)) ? 'checked' : ''}><span>${esc(ib.remark)} <span class="muted">:${ib.port}</span></span></label>`).join('')}</div>

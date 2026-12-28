@@ -6,6 +6,13 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.4.0
+
+- **Client folders:** the Clients tab shows your own clients first, then a folder **📦 SubMaster** for the clients SubMaster made and a folder **🧪 Free trials** for its trials (`sm-t-…`). Folders are closed by default and remember open/closed; each header shows how many clients and their total usage.
+- **By state inside the folders:** 🟢 active · 🟡 ending soon (3 days or 10% of the volume left) · ⏸ paused · 🔴 ended.
+- **Search and month filter:** a name search and a month filter (created in / expires in; Persian calendar when the panel is in Persian) work across all clients and open the folders that match. The search box keeps what you typed while the list refreshes.
+- A SubMaster client's name is read-only in the edit form. Nothing changes in SubMaster or the node protocol.
+
 ## What's new in v0.3.1
 
 - **SubMaster only touches its own clients.** A client SubMaster made is marked as SubMaster's; SubMaster can no longer see, change, pause or delete a client made in SixRay, even one whose name starts with `sm-`. Clients made by v0.3.0 are recognised automatically. In the panel, new client names cannot start with `sm-` (kept for SubMaster), and a SubMaster client's name cannot be changed (SubMaster finds it by its name); everything else about it can still be edited.
@@ -52,6 +59,12 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.4.0**
+- **فولدر کاربران:** در تب کاربران اول کاربران خودتان، بعد فولدر **📦 ساب‌مستر** برای کاربرانی که ساب‌مستر ساخته و فولدر **🧪 تست رایگان** برای تست‌ها (`sm-t-…`). فولدرها پیش‌فرض بسته‌اند و باز یا بسته بودنشان یادش می‌ماند؛ روی هر فولدر تعداد و مجموع مصرف نوشته شده.
+- **دسته‌بندی وضعیت داخل فولدرها:** 🟢 فعال · 🟡 نزدیک تمام شدن (۳ روز یا ۱۰٪ حجم مانده) · ⏸ متوقف · 🔴 تمام‌شده.
+- **جستجو و فیلتر ماه:** جستجوی نام و فیلتر ماه (ساخته‌شده در / انقضا در؛ در حالت فارسی با تقویم شمسی) روی همه کاربران کار می‌کند و فولدرهای مرتبط را باز می‌کند. متن جستجو با به‌روزرسانی خودکار لیست پاک نمی‌شود.
+- نام کاربر ساب‌مستر در فرم ویرایش فقط‌خواندنی است. در ساب‌مستر و پروتکل نود چیزی عوض نشده.
 
 **تغییرات v0.3.1**
 - **ساب‌مستر فقط به کلاینت‌های خودش دست می‌زند.** کلاینتی که ساب‌مستر می‌سازد علامت ساب‌مستر می‌خورد و ساب‌مستر دیگر نمی‌تواند کلاینتی را که در خود SixRay ساخته شده ببیند، تغییر دهد، متوقف یا حذف کند، حتی اگر نامش با `sm-` شروع شود. کلاینت‌هایی که نسخه v0.3.0 ساخته خودکار شناخته می‌شوند. در پنل، نام کلاینت جدید نمی‌تواند با `sm-` شروع شود (مخصوص ساب‌مستر) و نام کلاینت ساب‌مستر قابل تغییر نیست (ساب‌مستر آن را با نامش پیدا می‌کند)؛ بقیه تنظیماتش مثل قبل قابل ویرایش است.
