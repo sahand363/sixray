@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
@@ -520,4 +521,121 @@ func (a *App) cdnSettle(ibID string, auto bool, cands []int) string {
 		_ = a.syncExit(ib.Exit)
 	}
 	return fmt.Sprintf("port %d of the node does not answer from outside: open it in the provider's firewall (cloud firewall / security group)", first)
+}
+
+// handleCDNTest: "Test" on a CDN inbound card (since 0.5.2). Says what is
+// wrong in plain steps: the node agent and its Xray, who holds the port on
+// the node, whether the port answers TLS from outside, and whether the
+// domain resolves through Cloudflare.
+func (a *App) handleCDNTest(w http.ResponseWriter, r *http.Request) {
+	st, _ := a.store.Get()
+	ib := st.Inbound(r.PathValue("id"))
+	if ib == nil || !ib.OnNode {
+		jsonErr(w, 404, "no such CDN inbound")
+		return
+	}
+	n := st.Node(ib.Exit)
+	if n == nil {
+		jsonErr(w, 400, "the exit node is gone")
+		return
+	}
+	type check struct {
+		Name string `json:"name"`
+		OK   bool   `json:"ok"`
+		Info string `json:"info"`
+	}
+	out := []check{}
+	var s AgentStatus
+	if err := agentCall(n, "GET", "/v1/status", nil, nil, &s, 20*time.Second); err != nil {
+		out = append(out, check{"agent", false, err.Error()})
+	} else {
+		ok := !versionLess(s.Version, minCDNAgent)
+		info := "v" + s.Version
+		if !ok {
+			info += " (needs " + minCDNAgent + ": press Update agent on the node)"
+		}
+		out = append(out, check{"agent", ok, info})
+		xi := "running"
+		if !s.XrayActive || s.XrayError != "" {
+			xi = orDefault(s.XrayError, "not running")
+		}
+		out = append(out, check{"node xray", s.XrayActive && s.XrayError == "", xi})
+		var ports []CDNPort
+		if err := agentCall(n, "GET", "/v1/cdnports", nil, nil, &ports, 20*time.Second); err == nil {
+			for _, p := range ports {
+				if p.Port == ib.Port {
+					// "sixray" = our own CDN inbound listens there (good)
+					out = append(out, check{"port on node", p.By == "sixray", fmt.Sprintf("%d: %s", p.Port, orDefault(p.By, "nobody listens (the config did not reach the node)"))})
+				}
+			}
+		}
+	}
+	if err := cdnReach(n, ib); err != nil {
+		out = append(out, check{"from outside", false, fmt.Sprintf("[%s]:%d does not answer TLS: %v (cloud firewall of the provider?)", strings.Trim(n.IPv6, "[]"), ib.Port, err)})
+	} else {
+		out = append(out, check{"from outside", true, fmt.Sprintf("[%s]:%d answers TLS", strings.Trim(n.IPv6, "[]"), ib.Port)})
+	}
+	// through Cloudflare: the name must resolve to Cloudflare, not to the node
+	ips, err := net.LookupIP(ib.SNI)
+	switch {
+	case err != nil:
+		out = append(out, check{"DNS", false, err.Error()})
+	default:
+		cf, node := false, false
+		for _, ip := range ips {
+			if ip.Equal(net.ParseIP(strings.Trim(n.IPv6, "[]"))) {
+				node = true
+			}
+			if cfIP(ip) {
+				cf = true
+			}
+		}
+		info := fmt.Sprint(ips)
+		if node {
+			info += " — the record shows the node itself: turn the orange cloud (Proxied) on"
+		}
+		out = append(out, check{"DNS", cf && !node, info})
+	}
+	if err := cdnViaCF(ib); err != nil {
+		out = append(out, check{"via Cloudflare", false, err.Error()})
+	} else {
+		out = append(out, check{"via Cloudflare", true, "Cloudflare reaches the node"})
+	}
+	writeJSON(w, out)
+}
+
+// cfIP: an address in Cloudflare's published ranges.
+func cfIP(ip net.IP) bool {
+	for _, c := range []string{"173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18",
+		"190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14",
+		"172.64.0.0/13", "131.0.72.0/22", "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32",
+		"2a06:98c0::/29", "2c0f:f248::/32"} {
+		if _, n, _ := net.ParseCIDR(c); n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// cdnViaCF asks Cloudflare for the inbound's path over HTTPS. Xray answers
+// an XHTTP path with no session with 404/400; Cloudflare's own errors (52x)
+// mean it cannot reach or trust the node.
+func cdnViaCF(ib *Inbound) error {
+	u := fmt.Sprintf("https://%s:%d%s", ib.SNI, ib.Port, ib.Path)
+	cl := &http.Client{Timeout: 15 * time.Second}
+	resp, err := cl.Get(u)
+	if err != nil {
+		return fmt.Errorf("%s: %v", u, err)
+	}
+	resp.Body.Close()
+	switch resp.StatusCode {
+	case 520, 521, 522, 523, 524:
+		return fmt.Errorf("Cloudflare %d: it cannot reach the node on port %d (record IPv6, port, firewall)", resp.StatusCode, ib.Port)
+	case 525, 526:
+		return fmt.Errorf("Cloudflare %d: TLS to the node failed (SSL mode Full (strict), certificate for %s)", resp.StatusCode, ib.SNI)
+	}
+	if resp.Header.Get("Server") != "cloudflare" {
+		return fmt.Errorf("%s did not come through Cloudflare (orange cloud off?)", ib.SNI)
+	}
+	return nil
 }

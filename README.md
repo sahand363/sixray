@@ -6,6 +6,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.2
+
+- **Edit inbounds:** every inbound card has Edit: name, port and path; on a CDN inbound also the domain, the link addresses and a new certificate. A port that fails on the node is put back.
+- **Test on CDN inbounds:** checks the node agent, Xray on the node, who holds the port on the node, whether the port answers from outside, whether the domain goes through Cloudflare (orange cloud), and whether Cloudflare reaches the node (52x errors explained).
+
 ## What's new in v0.5.1
 
 - **CDN inbound picks its port:** leave the port empty and the node lists which Cloudflare HTTPS ports (443, 2053, 2083, 2087, 2096, 8443) are free on it; SixRay takes the first free one.
@@ -80,6 +85,10 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.2**
+- **ویرایش اینباند:** روی هر کارت دکمه «ویرایش»: نام، پورت و مسیر؛ برای اینباند CDN دامنه، آدرس‌های لینک و گواهی جدید هم. اگر پورت جدید روی نود جواب ندهد، همان قبلی برمی‌گردد.
+- **تست اینباند CDN:** ایجنت نود، Xray نود، اینکه چه برنامه‌ای پورت را روی نود گرفته، جواب دادن پورت از بیرون، رد شدن دامنه از Cloudflare (ابر نارنجی) و رسیدن Cloudflare به نود (با توضیح خطاهای 52x) را چک می‌کند.
 
 **تغییرات v0.5.1**
 - **اینباند CDN خودش پورت انتخاب می‌کند:** پورت را خالی بگذارید؛ نود می‌گوید کدام پورت‌های HTTPS کلودفلر (443، 2053، 2083، 2087، 2096، 8443) رویش آزادند و SixRay اولین آزاد را برمی‌دارد.

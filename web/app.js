@@ -704,12 +704,16 @@ Object.assign(T.en, {
   cdnDomain: 'Domain (Cloudflare record → node)', cdnCert: 'Certificate (PEM)', cdnKey: 'Private key (PEM)',
   cdnAddrs: 'Addresses for the links (clean Cloudflare IPs, one per line; empty = the domain)', cdnPort: 'Port (empty = auto)',
   cdnHint: 'Clients connect to Cloudflare, Cloudflare to the node over IPv6; the Iran server carries none of this traffic. In Cloudflare: an AAAA record for the domain → the node IPv6, orange cloud (Proxied); SSL/TLS mode Full (strict); SSL/TLS → Origin Server → Create certificate, paste the certificate and key here. REALITY cannot go through Cloudflare, so this is XHTTP + TLS. One link per address.',
+  ibEdit: 'Edit', portFix: 'Port', cdnPortFix: 'Port (443, 2053, 2083, 2087, 2096, 8443)', pathFix: 'Path', editLinks: 'Changing the port, path or domain changes the clients\' links: they update their subscription.',
+  cdnTest: 'Test', ct_agent: 'Node agent', ct_node_xray: 'Xray on the node', ct_port_on_node: 'Port on the node', ct_from_outside: 'Port from outside (from the Iran server)', ct_DNS: 'Domain in Cloudflare (orange cloud)', ct_via_Cloudflare: 'Through Cloudflare to the node',
   cdnNeedNode: 'A CDN inbound runs on a node: choose the exit node.', cdnPill: 'CDN · on node', cdnEdit: 'CDN settings', cdnNewCert: 'New certificate (empty = keep)', save: 'Save',
 });
 Object.assign(T.fa, {
   cdnDomain: 'دامنه (رکورد Cloudflare به نود)', cdnCert: 'گواهی (PEM)', cdnKey: 'کلید خصوصی (PEM)',
   cdnAddrs: 'آدرس‌های لینک (آی‌پی تمیز Cloudflare، هر خط یکی؛ خالی = خود دامنه)', cdnPort: 'پورت (خالی = خودکار)',
   cdnHint: 'کاربر به Cloudflare وصل می‌شود و Cloudflare با IPv6 به نود؛ هیچ ترافیکی از سرور ایران رد نمی‌شود. در Cloudflare: رکورد AAAA دامنه به IPv6 نود با ابر نارنجی (Proxied)؛ حالت SSL/TLS روی Full (strict)؛ از SSL/TLS → Origin Server → Create certificate گواهی بسازید و گواهی و کلید را اینجا بگذارید. REALITY از Cloudflare رد نمی‌شود، پس این XHTTP + TLS است. برای هر آدرس یک لینک ساخته می‌شود.',
+  ibEdit: 'ویرایش', portFix: 'پورت', cdnPortFix: 'پورت (443، 2053، 2083، 2087، 2096، 8443)', pathFix: 'مسیر', editLinks: 'با عوض کردن پورت، مسیر یا دامنه لینک کاربران عوض می‌شود: سابسکریپشن را به‌روز کنند.',
+  cdnTest: 'تست', ct_agent: 'ایجنت نود', ct_node_xray: 'Xray روی نود', ct_port_on_node: 'پورت روی نود', ct_from_outside: 'پورت از بیرون (از سرور ایران)', ct_DNS: 'دامنه در Cloudflare (ابر نارنجی)', ct_via_Cloudflare: 'از Cloudflare تا نود',
   cdnNeedNode: 'اینباند CDN روی نود اجرا می‌شود: نود خروجی را انتخاب کنید.', cdnPill: 'CDN · روی نود', cdnEdit: 'تنظیمات CDN', cdnNewCert: 'گواهی جدید (خالی = همان قبلی)', save: 'ذخیره',
 });
 function exitOptions(sel) {
@@ -726,12 +730,13 @@ function renderInbounds() {
       <span class="pill">${esc(ib.protocol)}</span><span class="pill gray" dir="ltr">${esc(ib.network)} · ${esc(ib.security)}</span><span class="pill gray" dir="ltr">:${ib.port}</span>${ib.onNode ? `<span class="pill">${t('cdnPill')}</span>` : ''}${eg}${missing ? `<span class="pill bad">${t('missingNode')}</span>` : ''}</div>
       <div class="actions"><label class="switch"><input type="checkbox" data-a="en" ${ib.enabled ? 'checked' : ''}><span>${t('enabled')}</span></label>
       <label style="min-width:170px"><span>${t('exit')}</span><select data-a="exit">${ib.onNode ? exitOptions(ib.exit).replace(/^<option value="">[^<]*<\/option>/, '') : exitOptions(ib.exit)}</select></label>${egSel}
-      ${ib.onNode ? `<button class="btn small" data-a="cdn">${t('cdnEdit')}</button>` : ''}<button class="btn small danger" data-a="del">${t('del')}</button></div></div>
+      <button class="btn small" data-a="edit">${t('ibEdit')}</button>${ib.onNode ? `<button class="btn small" data-a="test">${t('cdnTest')}</button>` : ''}<button class="btn small danger" data-a="del">${t('del')}</button></div></div>
       <p class="muted mono">${ib.sni ? 'SNI ' + esc(ib.sni) + ' · ' : ''}${ib.path ? 'path ' + esc(ib.path) + ' · ' : ''}${ib.onNode && ib.cdnAddrs && ib.cdnAddrs.length ? esc(ib.cdnAddrs.join(', ')) + ' · ' : ''}${ib.clients} ${t('clients')}</p></div>`;
   }).join('') : `<div class="card empty">${t('noInbounds')}</div>`;
   el.querySelectorAll('[data-a]').forEach(b => {
     const id = b.closest('[data-id]').dataset.id;
-    if (b.dataset.a === 'cdn') { b.onclick = () => editCDN(S.inbounds.find(x => x.id === id)); return; }
+    if (b.dataset.a === 'edit') { b.onclick = () => editInbound(S.inbounds.find(x => x.id === id)); return; }
+    if (b.dataset.a === 'test') { b.onclick = () => testCDN(S.inbounds.find(x => x.id === id), b); return; }
     const h = async () => {
       try {
         if (b.dataset.a === 'en') await api('inbounds/' + id, { method: 'PUT', body: { enabled: b.checked } });
@@ -745,21 +750,40 @@ function renderInbounds() {
     if (b.tagName === 'BUTTON') b.onclick = h; else b.onchange = h;
   });
 }
-function editCDN(ib) {
-  const m = modal(`<h3>${t('cdnEdit')} — ${esc(ib.remark)}</h3><form class="form" id="cf">
-    <p class="muted full" dir="ltr">${esc(ib.sni)} :${ib.port} ${esc(ib.path)}</p>
+function editInbound(ib) {
+  const cdn = ib.onNode, hasPath = ib.network !== 'tcp';
+  const m = modal(`<h3>${t('ibEdit')} — ${esc(ib.remark)}</h3><form class="form" id="ef">
+    <label><span>${t('name')}</span><input name="remark" value="${esc(ib.remark)}"></label>
+    <label><span>${cdn ? t('cdnPortFix') : t('portFix')}</span><input name="port" type="number" min="1" max="65535" value="${ib.port}" dir="ltr" ${cdn ? 'list="cfports"' : ''}></label>
+    ${cdn ? '<datalist id="cfports"><option value="443"><option value="2053"><option value="2083"><option value="2087"><option value="2096"><option value="8443"></datalist>' : ''}
+    ${hasPath ? `<label><span>${t('pathFix')}</span><input name="path" value="${esc(ib.path || '')}" dir="ltr"></label>` : ''}
+    ${cdn ? `<label><span>${t('cdnDomain')}</span><input name="sni" value="${esc(ib.sni || '')}" dir="ltr"></label>
     <label class="full"><span>${t('cdnAddrs')}</span><textarea class="ports" name="addrs" rows="4">${esc((ib.cdnAddrs || []).join('\n'))}</textarea></label>
     <p class="muted full">${t('cdnNewCert')}</p>
     <label class="full"><span>${t('cdnCert')}</span><textarea class="ports" name="cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
-    <label class="full"><span>${t('cdnKey')}</span><textarea class="ports" name="key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
-    <p class="err full" id="cfErr"></p>
-    <div class="actions full"><button type="button" class="btn" id="cfx">${t('cancel')}</button><button class="btn primary">${t('save')}</button></div></form>`);
-  m.querySelector('#cfx').onclick = closeModal;
-  m.querySelector('#cf').onsubmit = async e => {
-    e.preventDefault(); const f = new FormData(e.target);
-    try { await api('inbounds/' + ib.id, { method: 'PUT', body: { cdnAddrs: f.get('addrs'), cert: f.get('cert'), key: f.get('key') } }); closeModal(); toast('OK'); load(); }
-    catch (er) { m.querySelector('#cfErr').textContent = er.message; }
+    <label class="full"><span>${t('cdnKey')}</span><textarea class="ports" name="key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>` : ''}
+    <p class="muted full">${t('editLinks')}</p>
+    <p class="err full" id="efErr"></p>
+    <div class="actions full"><button type="button" class="btn" id="efx">${t('cancel')}</button><button class="btn primary">${t('save')}</button></div></form>`);
+  m.querySelector('#efx').onclick = closeModal;
+  m.querySelector('#ef').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target); const btn = e.target.querySelector('.primary'); btn.disabled = true;
+    const body = { remark: f.get('remark'), port: +f.get('port') || ib.port };
+    if (hasPath) body.path = f.get('path');
+    if (cdn) Object.assign(body, { sni: f.get('sni'), cdnAddrs: f.get('addrs'), cert: f.get('cert'), key: f.get('key') });
+    try { const r = await api('inbounds/' + ib.id, { method: 'PUT', body }); closeModal(); toast(r.warning || 'OK', r.warning ? 8000 : 2200); load(); }
+    catch (er) { m.querySelector('#efErr').textContent = er.message; btn.disabled = false; }
   };
+}
+async function testCDN(ib, btn) {
+  btn.disabled = true; const old = btn.textContent; btn.textContent = '…';
+  try {
+    const r = await api('inbounds/' + ib.id + '/test', { method: 'POST' });
+    const m = modal(`<h3>${t('cdnTest')} — ${esc(ib.remark)}</h3><div class="form">${r.map(c => `<p class="full"><b>${c.ok ? '✅' : '❌'} ${esc(t('ct_' + c.name.replace(/ /g, '_')))}</b><br><span class="muted mono" dir="ltr">${esc(c.info)}</span></p>`).join('')}
+      <div class="actions full"><button type="button" class="btn primary" id="ctx">OK</button></div></div>`);
+    m.querySelector('#ctx').onclick = closeModal;
+  } catch (e) { toast(e.message, 6000); }
+  btn.disabled = false; btn.textContent = old;
 }
 $('#addInboundBtn').onclick = () => {
   const hasCert = S.status && S.status.hasCert;

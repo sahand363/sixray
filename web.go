@@ -356,6 +356,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST "+p+"api/inbounds", a.api(a.handleInboundAdd))
 	mux.HandleFunc("PUT "+p+"api/inbounds/{id}", a.api(a.handleInboundEdit))
 	mux.HandleFunc("DELETE "+p+"api/inbounds/{id}", a.api(a.handleInboundDelete))
+	mux.HandleFunc("POST "+p+"api/inbounds/{id}/test", a.api(a.handleCDNTest))
 
 	mux.HandleFunc("GET "+p+"api/clients", a.api(a.handleClients))
 	mux.HandleFunc("POST "+p+"api/clients", a.api(a.handleClientAdd))
@@ -999,6 +1000,10 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		CDNAddrs *string `json:"cdnAddrs"`
 		Cert     string  `json:"cert"`
 		Key      string  `json:"key"`
+		// since 0.5.2: port and path (every inbound), domain (CDN)
+		Port *int    `json:"port"`
+		Path *string `json:"path"`
+		SNI  *string `json:"sni"`
 	}
 	if err := decode(r, &b); err != nil {
 		jsonErr(w, 400, err.Error())
@@ -1006,6 +1011,8 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	exit := ""
+	var before Inbound // to put the inbound back when the new port fails
+	moved := false
 	err := a.store.Update(func(st *State) error {
 		ib := st.Inbound(id)
 		if ib == nil {
@@ -1046,17 +1053,60 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 			}
 			ib.CDNAddrs = addrs
 		}
-		if ib.OnNode && (b.Cert != "" || b.Key != "") {
-			if err := checkNodeCert(b.Cert, b.Key, ib.SNI); err != nil {
-				return err
-			}
-			ib.NodeCert, ib.NodeKey = normPEM(b.Cert), normPEM(b.Key)
-		}
 		if b.Enabled != nil {
 			ib.Enabled = *b.Enabled
 		}
 		if b.Remark != nil && nameRe.MatchString(*b.Remark) {
 			ib.Remark = *b.Remark
+		}
+		before = *ib
+		if b.Port != nil && *b.Port != ib.Port {
+			p := *b.Port
+			if ib.OnNode {
+				if !cfPortOK(p) {
+					return fmt.Errorf("Cloudflare only proxies HTTPS on ports %v", cfHTTPSPorts)
+				}
+				n := st.Node(ib.Exit)
+				if n != nil && (p == n.APIPort || p == n.LinkPort) {
+					return fmt.Errorf("port %d is used by SixRay on the node", p)
+				}
+				for _, x := range st.Inbounds {
+					if x != ib && x.OnNode && x.Exit == ib.Exit && x.Port == p {
+						return fmt.Errorf("port %d is already a CDN inbound on this node", p)
+					}
+				}
+			} else if st.UsedPorts(a.cfg.Port)[p] || !portFree(p) {
+				return fmt.Errorf("port %d is already in use (TCP or UDP)", p)
+			}
+			ib.Port, moved = p, true
+		}
+		if b.Path != nil && ib.Network != "tcp" {
+			pth := strings.TrimSpace(*b.Path)
+			if !strings.HasPrefix(pth, "/") {
+				pth = "/" + pth
+			}
+			if !regexp.MustCompile(`^/[A-Za-z0-9._~/-]{0,100}$`).MatchString(pth) {
+				return errors.New("bad path")
+			}
+			ib.Path = pth
+		}
+		if b.SNI != nil && ib.OnNode {
+			d := strings.ToLower(strings.TrimSpace(*b.SNI))
+			if !hostRe.MatchString(d) {
+				return errors.New("bad domain")
+			}
+			if d != ib.SNI {
+				if err := checkNodeCert(ib.NodeCert, ib.NodeKey, d); err != nil && b.Cert == "" {
+					return fmt.Errorf("the certificate does not cover %s: give a new one", d)
+				}
+				ib.SNI = d
+			}
+		}
+		if ib.OnNode && (b.Cert != "" || b.Key != "") {
+			if err := checkNodeCert(b.Cert, b.Key, ib.SNI); err != nil {
+				return err
+			}
+			ib.NodeCert, ib.NodeKey = normPEM(b.Cert), normPEM(b.Key)
 		}
 		return nil
 	})
@@ -1065,8 +1115,26 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.syncExit(exit); err != nil {
+		if moved { // the new port did not work: back to the old one
+			_ = a.store.Update(func(st *State) error {
+				if ib := st.Inbound(id); ib != nil {
+					ib.Port = before.Port
+				}
+				return nil
+			})
+			_ = a.syncExit(exit)
+		}
 		jsonErr(w, 500, err.Error())
 		return
+	}
+	st, _ := a.store.Get()
+	if ib := st.Inbound(id); ib != nil && ib.OnNode && ib.Enabled {
+		if n := st.Node(ib.Exit); n != nil {
+			if err := cdnReach(n, ib); err != nil {
+				writeJSON(w, map[string]string{"warning": fmt.Sprintf("saved, but port %d of the node does not answer from outside: %v", ib.Port, err)})
+				return
+			}
+		}
 	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
