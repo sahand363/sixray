@@ -704,6 +704,7 @@ Object.assign(T.en, {
   cdnDomain: 'Domain (Cloudflare record → node)', cdnCert: 'Certificate (PEM)', cdnKey: 'Private key (PEM)',
   cdnAddrs: 'Addresses for the links (clean Cloudflare IPs, one per line; empty = the domain)', cdnPort: 'Port (empty = auto)',
   cdnHint: 'Clients connect to Cloudflare, Cloudflare to the node over IPv6; the Iran server carries none of this traffic. In Cloudflare: an AAAA record for the domain → the node IPv6, orange cloud (Proxied); SSL/TLS mode Full (strict); SSL/TLS → Origin Server → Create certificate, paste the certificate and key here. REALITY cannot go through Cloudflare, so this is XHTTP + TLS. One link per address.',
+  coTitle: 'Client settings (only the links change)', coHint: 'Empty = SixRay\'s default. Use what SixSpeed found best. Clients update their subscription.', coFP: 'TLS fingerprint', coALPN: 'ALPN', coMode: 'XHTTP mode', coXmux: 'xmux (connections, e.g. 4-6)', coLinkPort: 'Port in the links', coLinkPortHint: 'Another Cloudflare port in the links (e.g. 443) works only with an Origin Rule in Cloudflare that sends it to the inbound\'s port.', coFrag: 'Fragment cannot be put in a link: set it in the client app (v2rayNG / Hiddify) if SixSpeed found it better.', coWS: 'WebSocket always uses http/1.1.', coDef: 'default',
   ibEdit: 'Edit', portFix: 'Port', cdnPortFix: 'Port (443, 2053, 2083, 2087, 2096, 8443)', pathFix: 'Path', editLinks: 'Changing the port, path or domain changes the clients\' links: they update their subscription.',
   cdnTest: 'Test', ct_agent: 'Node agent', ct_node_xray: 'Xray on the node', ct_port_on_node: 'Port on the node', ct_from_outside: 'Port from outside (from the Iran server)', ct_DNS: 'Domain in Cloudflare (orange cloud)', ct_via_Cloudflare: 'Through Cloudflare to the node', ct_warp: 'WARP on the node (IPv4)',
   cdnNeedNode: 'A CDN inbound runs on a node: choose the exit node.', cdnPill: 'CDN · on node', cdnEdit: 'CDN settings', cdnNewCert: 'New certificate (empty = keep)', save: 'Save',
@@ -712,6 +713,7 @@ Object.assign(T.fa, {
   cdnDomain: 'دامنه (رکورد Cloudflare به نود)', cdnCert: 'گواهی (PEM)', cdnKey: 'کلید خصوصی (PEM)',
   cdnAddrs: 'آدرس‌های لینک (آی‌پی تمیز Cloudflare، هر خط یکی؛ خالی = خود دامنه)', cdnPort: 'پورت (خالی = خودکار)',
   cdnHint: 'کاربر به Cloudflare وصل می‌شود و Cloudflare با IPv6 به نود؛ هیچ ترافیکی از سرور ایران رد نمی‌شود. در Cloudflare: رکورد AAAA دامنه به IPv6 نود با ابر نارنجی (Proxied)؛ حالت SSL/TLS روی Full (strict)؛ از SSL/TLS → Origin Server → Create certificate گواهی بسازید و گواهی و کلید را اینجا بگذارید. REALITY از Cloudflare رد نمی‌شود، پس این XHTTP + TLS است. برای هر آدرس یک لینک ساخته می‌شود.',
+  coTitle: 'تنظیمات کلاینت (فقط لینک‌ها عوض می‌شوند)', coHint: 'خالی = پیش‌فرض SixRay. هر چه SixSpeed بهترین پیدا کرد را بگذارید. کاربران سابسکریپشن را به‌روز کنند.', coFP: 'اثر انگشت TLS', coALPN: 'ALPN', coMode: 'حالت XHTTP', coXmux: 'xmux (تعداد اتصال، مثلاً 4-6)', coLinkPort: 'پورت در لینک', coLinkPortHint: 'پورت دیگر کلودفلر در لینک (مثلاً 443) فقط با Origin Rule در Cloudflare کار می‌کند که آن را به پورت اینباند بفرستد.', coFrag: 'Fragment در لینک جا نمی‌شود: اگر SixSpeed بهتر دید، در خود برنامه کاربر (v2rayNG / Hiddify) روشنش کنید.', coWS: 'WebSocket همیشه http/1.1 است.', coDef: 'پیش‌فرض',
   ibEdit: 'ویرایش', portFix: 'پورت', cdnPortFix: 'پورت (443، 2053، 2083، 2087، 2096، 8443)', pathFix: 'مسیر', editLinks: 'با عوض کردن پورت، مسیر یا دامنه لینک کاربران عوض می‌شود: سابسکریپشن را به‌روز کنند.',
   cdnTest: 'تست', ct_agent: 'ایجنت نود', ct_node_xray: 'Xray روی نود', ct_port_on_node: 'پورت روی نود', ct_from_outside: 'پورت از بیرون (از سرور ایران)', ct_DNS: 'دامنه در Cloudflare (ابر نارنجی)', ct_via_Cloudflare: 'از Cloudflare تا نود', ct_warp: 'WARP روی نود (IPv4)',
   cdnNeedNode: 'اینباند CDN روی نود اجرا می‌شود: نود خروجی را انتخاب کنید.', cdnPill: 'CDN · روی نود', cdnEdit: 'تنظیمات CDN', cdnNewCert: 'گواهی جدید (خالی = همان قبلی)', save: 'ذخیره',
@@ -750,6 +752,20 @@ function renderInbounds() {
     if (b.tagName === 'BUTTON') b.onclick = h; else b.onchange = h;
   });
 }
+function clientOptsForm(ib) {
+  if (ib.security === 'none') return '';
+  const o = ib.client || {}, xh = ib.network === 'xhttp', tls = ib.security === 'tls', ws = ib.network === 'ws';
+  const sel = (name, vals, cur) => `<select name="${name}" dir="ltr"><option value="">${t('coDef')}</option>${vals.map(v => `<option ${v === cur ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+  return `<h4 class="full" style="margin:10px 0 0">${t('coTitle')}</h4><p class="muted full">${t('coHint')}</p>
+    <label><span>${t('coFP')}</span>${sel('co_fp', ['chrome', 'firefox', 'safari', 'edge', 'randomized', 'ios', 'android', '360', 'qq'], o.fp)}</label>
+    ${tls && !ws ? `<label><span>${t('coALPN')}</span>${sel('co_alpn', ['h2', 'http/1.1', 'h2,http/1.1', 'h3', 'h3,h2,http/1.1'], o.alpn)}</label>` : ''}
+    ${ws ? `<p class="muted full">${t('coWS')}</p>` : ''}
+    ${xh ? `<label><span>${t('coMode')}</span>${sel('co_mode', ['auto', 'packet-up', 'stream-up', 'stream-one'], o.mode)}</label>
+    <label><span>${t('coXmux')}</span><input name="co_xmux" value="${esc(o.xmux || '')}" placeholder="4-6" dir="ltr"></label>` : ''}
+    <label><span>${t('coLinkPort')}</span><input name="co_port" type="number" min="1" max="65535" value="${o.linkPort || ''}" placeholder="${ib.port}" dir="ltr" ${ib.onNode ? 'list="cfports2"' : ''}></label>
+    ${ib.onNode ? '<datalist id="cfports2"><option value="443"><option value="2053"><option value="2083"><option value="2087"><option value="2096"><option value="8443"></datalist>' : ''}
+    <p class="muted full">${t('coLinkPortHint')}</p><p class="muted full">${t('coFrag')}</p>`;
+}
 function editInbound(ib) {
   const cdn = ib.onNode, hasPath = ib.network !== 'tcp';
   const m = modal(`<h3>${t('ibEdit')} — ${esc(ib.remark)}</h3><form class="form" id="ef">
@@ -762,6 +778,7 @@ function editInbound(ib) {
     <p class="muted full">${t('cdnNewCert')}</p>
     <label class="full"><span>${t('cdnCert')}</span><textarea class="ports" name="cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
     <label class="full"><span>${t('cdnKey')}</span><textarea class="ports" name="key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>` : ''}
+    ${clientOptsForm(ib)}
     <p class="muted full">${t('editLinks')}</p>
     <p class="err full" id="efErr"></p>
     <div class="actions full"><button type="button" class="btn" id="efx">${t('cancel')}</button><button class="btn primary">${t('save')}</button></div></form>`);
@@ -771,6 +788,7 @@ function editInbound(ib) {
     const body = { remark: f.get('remark'), port: +f.get('port') || ib.port };
     if (hasPath) body.path = f.get('path');
     if (cdn) Object.assign(body, { sni: f.get('sni'), cdnAddrs: f.get('addrs'), cert: f.get('cert'), key: f.get('key') });
+    if (ib.security !== 'none') body.client = { fp: f.get('co_fp') || '', alpn: f.get('co_alpn') || '', mode: f.get('co_mode') || '', xmux: (f.get('co_xmux') || '').trim(), linkPort: +f.get('co_port') || 0 };
     try { const r = await api('inbounds/' + ib.id, { method: 'PUT', body }); closeModal(); toast(r.warning || 'OK', r.warning ? 8000 : 2200); load(); }
     catch (er) { m.querySelector('#efErr').textContent = er.message; btn.disabled = false; }
   };

@@ -6,6 +6,10 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.3
+
+- **Client settings per inbound:** in Edit, a new part sets what goes into the clients' links and subscription: TLS fingerprint, ALPN, XHTTP mode, xmux (number of connections, e.g. 4-6) and the port in the links. Put there what SixSpeed found best. The server does not change. WebSocket always gets http/1.1. A different Cloudflare port in the links (e.g. 443) needs an Origin Rule in Cloudflare that sends it to the inbound's port. Fragment cannot go in a link; set it in the client app.
+
 ## What's new in v0.5.2
 
 - **Xray 26.12.22 fix on nodes (important):** the new Xray no longer reads the nested `servers` form of SOCKS outbounds, so a node with Psiphon countries could not start its Xray. Nodes now write the flat form (Xray 25.10 and later; older Xray keeps the old form).
@@ -87,6 +91,9 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.3**
+- **تنظیمات کلاینت برای هر اینباند:** در «ویرایش» بخش جدیدی هست که مشخص می‌کند چه چیزی در لینک و سابسکریپشن کاربران برود: اثر انگشت TLS، ALPN، حالت XHTTP، xmux (تعداد اتصال، مثلاً 4-6) و پورت لینک. هر چه SixSpeed بهترین پیدا کرد را آنجا بگذارید. سرور تغییری نمی‌کند. WebSocket همیشه http/1.1 می‌گیرد. پورت دیگر کلودفلر در لینک (مثلاً 443) به Origin Rule در Cloudflare نیاز دارد که آن را به پورت اینباند بفرستد. Fragment در لینک جا نمی‌شود؛ در برنامه کاربر روشنش کنید.
 
 **تغییرات v0.5.2**
 - **رفع مشکل Xray 26.12.22 روی نود (مهم):** Xray جدید شکل قدیمی `servers` خروجی SOCKS را نمی‌خواند و نودی که کشورهای Psiphon داشت Xray‌اش بالا نمی‌آمد. حالا شکل جدید نوشته می‌شود (Xray 25.10 به بعد؛ نسخه قدیمی‌تر همان شکل قبلی).

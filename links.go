@@ -53,7 +53,7 @@ func (a *App) clientLinkAt(st *State, ib *Inbound, c *Client, cc, remark, at str
 		c = &cp
 	}
 	host := bracketHost(at)
-	addr := host + ":" + strconv.Itoa(ib.Port)
+	addr := host + ":" + strconv.Itoa(ib.linkPort())
 	name := url.PathEscape(remark)
 	q := url.Values{}
 	switch ib.Protocol {
@@ -66,14 +66,14 @@ func (a *App) clientLinkAt(st *State, ib *Inbound, c *Client, cc, remark, at str
 		switch ib.Security {
 		case "reality":
 			q.Set("sni", ib.SNI)
-			q.Set("fp", "chrome")
+			q.Set("fp", ib.linkFP())
 			q.Set("pbk", ib.RealityPub)
 			q.Set("sid", ib.ShortID)
 		case "tls":
 			q.Set("sni", ib.SNI)
-			q.Set("fp", "chrome")
-			if ib.Network == "tcp" {
-				q.Set("alpn", "h2,http/1.1")
+			q.Set("fp", ib.linkFP())
+			if al := ib.linkALPN(); al != "" {
+				q.Set("alpn", al)
 			}
 		}
 		if ib.Protocol == "vless" && ib.Network == "tcp" && ib.Security != "none" {
@@ -86,7 +86,10 @@ func (a *App) clientLinkAt(st *State, ib *Inbound, c *Client, cc, remark, at str
 		case "xhttp":
 			q.Set("path", ib.Path)
 			q.Set("host", ib.SNI)
-			q.Set("mode", "auto")
+			q.Set("mode", ib.linkMode())
+			if e := ib.linkExtra(); e != "" {
+				q.Set("extra", e)
+			}
 		}
 		secret := c.UUID
 		if ib.Protocol == "trojan" {
@@ -94,10 +97,13 @@ func (a *App) clientLinkAt(st *State, ib *Inbound, c *Client, cc, remark, at str
 		}
 		return ib.Protocol + "://" + secret + "@" + addr + "?" + q.Encode() + "#" + name
 	case "vmess":
-		v := map[string]string{"v": "2", "ps": remark, "add": a.linkHost(ib), "port": strconv.Itoa(ib.Port),
+		v := map[string]string{"v": "2", "ps": remark, "add": at, "port": strconv.Itoa(ib.linkPort()),
 			"id": c.UUID, "aid": "0", "scy": "auto", "net": ib.Network, "type": "none", "host": "", "path": ib.Path, "tls": ""}
 		if ib.Security == "tls" {
-			v["tls"], v["sni"], v["host"] = "tls", ib.SNI, ib.SNI
+			v["tls"], v["sni"], v["host"], v["fp"] = "tls", ib.SNI, ib.SNI, ib.linkFP()
+			if al := ib.linkALPN(); al != "" {
+				v["alpn"] = al
+			}
 		}
 		b, _ := json.Marshal(v)
 		return "vmess://" + base64.StdEncoding.EncodeToString(b)

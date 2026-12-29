@@ -1004,6 +1004,8 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		Port *int    `json:"port"`
 		Path *string `json:"path"`
 		SNI  *string `json:"sni"`
+		// since 0.5.3: client settings for the links
+		Client *ClientOpts `json:"client"`
 	}
 	if err := decode(r, &b); err != nil {
 		jsonErr(w, 400, err.Error())
@@ -1101,6 +1103,13 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 				}
 				ib.SNI = d
 			}
+		}
+		if b.Client != nil {
+			o, err := normClientOpts(ib, b.Client)
+			if err != nil {
+				return err
+			}
+			ib.Client = o
 		}
 		if ib.OnNode && (b.Cert != "" || b.Key != "") {
 			if err := checkNodeCert(b.Cert, b.Key, ib.SNI); err != nil {

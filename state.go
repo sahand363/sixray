@@ -150,6 +150,9 @@ type Inbound struct {
 	CDNAddrs []string `json:"cdnAddrs,omitempty"`
 	NodeCert string   `json:"nodeCert,omitempty"`
 	NodeKey  string   `json:"nodeKey,omitempty"`
+	// Client settings put into the links and the subscription (since
+	// 0.5.3); empty = SixRay's default. See clientopts.go.
+	Client *ClientOpts `json:"client,omitempty"`
 }
 
 type Client struct {
