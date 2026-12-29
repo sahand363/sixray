@@ -150,6 +150,23 @@ type Inbound struct {
 	CDNAddrs []string `json:"cdnAddrs,omitempty"`
 	NodeCert string   `json:"nodeCert,omitempty"`
 	NodeKey  string   `json:"nodeKey,omitempty"`
+	// Direct download inbound (since 0.5.3, preset "direct"): OnNode too,
+	// but VLESS + XHTTP + REALITY on the node's IPv6 instead of Cloudflare.
+	// The client sends its upload to the Iran server (same port), which
+	// passes it on untouched (TCP) over IPv6 to the node; the download comes
+	// straight from the node's IPv6 (XHTTP downloadSettings). See direct.go.
+	Direct bool `json:"direct,omitempty"`
+	// Upload through the Iran server for a CDN inbound (since 0.5.5): the
+	// node also listens with REALITY on UpPort (UpSNI / UpDest, keys in
+	// RealityPriv / RealityPub / ShortID), this server relays UpPort to
+	// it, and extra links send the upload that way while the download
+	// comes through Cloudflare. 0 = off. See hybrid.go.
+	UpPort int    `json:"upPort,omitempty"`
+	UpSNI  string `json:"upSNI,omitempty"`
+	UpDest string `json:"upDest,omitempty"`
+	// hybridDL: the downloadSettings of an "upload through Iran" link
+	// (only on the copy hybridLinkInbound makes)
+	hybridDL M
 	// Client settings put into the links and the subscription (since
 	// 0.5.3); empty = SixRay's default. See clientopts.go.
 	Client *ClientOpts `json:"client,omitempty"`
@@ -234,8 +251,11 @@ func (s *State) Client(id string) *Client {
 func (s *State) UsedPorts(panelPort int) map[int]bool {
 	m := map[int]bool{panelPort: true, s.StatsPort: true}
 	for _, i := range s.Inbounds {
-		if !i.OnNode { // a CDN inbound's port is on its node
+		if !i.OnNode || i.Direct { // a CDN inbound's port is on its node
 			m[i.Port] = true
+		}
+		if i.UpPort > 0 {
+			m[i.UpPort] = true
 		}
 	}
 	for _, n := range s.Nodes {

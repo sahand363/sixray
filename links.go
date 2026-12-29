@@ -87,7 +87,7 @@ func (a *App) clientLinkAt(st *State, ib *Inbound, c *Client, cc, remark, at str
 			q.Set("path", ib.Path)
 			q.Set("host", ib.SNI)
 			q.Set("mode", ib.linkMode())
-			if e := ib.linkExtra(); e != "" {
+			if e := linkExtraFor(st, ib); e != "" {
 				q.Set("extra", e)
 			}
 		}
@@ -134,12 +134,27 @@ func (a *App) clientLinks(st *State, c *Client, withName ...bool) []linkItem {
 		}
 		if ib.OnNode {
 			addrs := cdnLinkAddrs(ib)
+			if ib.Direct { // upload to this server, download from the node
+				addrs = []string{a.linkHost(ib)}
+			}
 			for i, at := range addrs {
 				r := a.remark(ib, c, st)
 				if len(addrs) > 1 {
 					r += fmt.Sprintf(" #%d", i+1)
 				}
 				out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, ib, c, "", r, at)})
+			}
+			// upload through this server, download through Cloudflare
+			// (since 0.5.5, hybrid.go): one more link per address
+			if !ib.Direct && ib.UpPort > 0 {
+				for i, at := range addrs {
+					h := hybridLinkInbound(ib, at)
+					r := a.remark(ib, c, st) + " ⬆IR"
+					if len(addrs) > 1 {
+						r += fmt.Sprintf(" #%d", i+1)
+					}
+					out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, h, c, "", r, a.linkHost(h))})
+				}
 			}
 			// country links through the first address (since 0.5.2)
 			for _, cc := range countriesFor(st, ib) {

@@ -822,6 +822,7 @@ func (a *App) handleInbounds(w http.ResponseWriter, r *http.Request) {
 var presetNames = map[string]string{
 	"reality": "VLESS Reality", "ws-tls": "VLESS WS TLS", "xhttp-tls": "VLESS XHTTP TLS",
 	"trojan": "Trojan TLS", "vmess": "VMess WS", "ss": "Shadowsocks", "cdn": "CDN (Cloudflare)",
+	"direct": "XHTTP Reality direct download",
 }
 
 func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
@@ -910,6 +911,21 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		}
 	case "ss":
 		ib.Protocol, ib.Network, ib.Security, ib.SSMethod = "shadowsocks", "tcp", "none", "chacha20-ietf-poly1305"
+	case "direct":
+		// runs on the exit node; upload through this server, download
+		// straight from the node's IPv6 (direct.go)
+		ib.Protocol, ib.Network, ib.Security, ib.Path, ib.OnNode, ib.Direct = "vless", "xhttp", "reality", path, true, true
+		sni := orDefault(b.SNI, defaultSNI)
+		host, port, perr := net.SplitHostPort(sni)
+		if perr != nil {
+			host, port = sni, "443"
+		}
+		ib.SNI, ib.Dest = host, host+":"+port
+		ib.RealityPriv, ib.RealityPub = genX25519()
+		ib.ShortID = randHex(4)
+		if b.Exit == "" {
+			err = errors.New("a direct download inbound runs on a node: choose the exit node")
+		}
 	case "cdn":
 		// runs on the exit node, reached through Cloudflare (cdn.go)
 		ib.Protocol, ib.Network, ib.Security, ib.Path, ib.OnNode = "vless", "xhttp", "tls", path, true
@@ -934,7 +950,7 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	// CDN inbound with no port: the node says which Cloudflare ports are
 	// free (since 0.5.1); the first that answers from outside is kept
-	autoPort, cands := ib.OnNode && b.Port == 0, []int(nil)
+	autoPort, cands := ib.OnNode && !ib.Direct && b.Port == 0, []int(nil)
 	if autoPort {
 		if cands, err = a.cdnFreePorts(b.Exit); err != nil {
 			jsonErr(w, 400, err.Error())
@@ -946,7 +962,25 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		if ib.Exit != "" && st.Node(ib.Exit) == nil {
 			return errors.New("no such node")
 		}
-		if ib.OnNode {
+		if ib.Direct {
+			// the same port on this server (relay) and on the node
+			n := st.Node(ib.Exit)
+			used := st.UsedPorts(a.cfg.Port)
+			used[n.APIPort], used[n.LinkPort] = true, true
+			for _, x := range st.Inbounds {
+				if x.OnNode && x.Exit == ib.Exit {
+					used[x.Port] = true
+				}
+			}
+			if b.Port != 0 {
+				if used[b.Port] || !portFree(b.Port) {
+					return fmt.Errorf("port %d is already in use (here or on the node)", b.Port)
+				}
+				ib.Port = b.Port
+			} else if ib.Port = freePort(20000, 60000, used); ib.Port == 0 {
+				return errors.New("no free port found")
+			}
+		} else if ib.OnNode {
 			n := st.Node(ib.Exit)
 			if b.Port == n.APIPort || b.Port == n.LinkPort {
 				return fmt.Errorf("port %d is used by SixRay on the node", b.Port)
@@ -981,7 +1015,16 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"id": ib.ID, "warning": err.Error()})
 		return
 	}
-	if ib.OnNode {
+	if ib.Direct {
+		if err := a.applyIran(); err != nil {
+			writeJSON(w, map[string]string{"id": ib.ID, "warning": err.Error()})
+			return
+		}
+		if warn := a.directSettle(ib.ID); warn != "" {
+			writeJSON(w, map[string]string{"id": ib.ID, "warning": warn})
+			return
+		}
+	} else if ib.OnNode {
 		if warn := a.cdnSettle(ib.ID, autoPort, cands); warn != "" {
 			writeJSON(w, map[string]string{"id": ib.ID, "warning": warn})
 			return
@@ -1006,6 +1049,10 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		SNI  *string `json:"sni"`
 		// since 0.5.3: client settings for the links
 		Client *ClientOpts `json:"client"`
+		// since 0.5.5: CDN inbounds, upload through this server
+		UpIran *bool   `json:"upIran"`
+		UpPort *int    `json:"upPort"`
+		UpSNI  *string `json:"upSNI"`
 	}
 	if err := decode(r, &b); err != nil {
 		jsonErr(w, 400, err.Error())
@@ -1048,7 +1095,7 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 			}
 			ib.Exit = *b.Exit
 		}
-		if ib.OnNode && b.CDNAddrs != nil {
+		if ib.OnNode && !ib.Direct && b.CDNAddrs != nil {
 			addrs, err := parseCDNAddrs(*b.CDNAddrs)
 			if err != nil {
 				return err
@@ -1064,7 +1111,20 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		before = *ib
 		if b.Port != nil && *b.Port != ib.Port {
 			p := *b.Port
-			if ib.OnNode {
+			if ib.Direct {
+				n := st.Node(ib.Exit)
+				if n != nil && (p == n.APIPort || p == n.LinkPort) {
+					return fmt.Errorf("port %d is used by SixRay on the node", p)
+				}
+				for _, x := range st.Inbounds {
+					if x != ib && x.OnNode && x.Exit == ib.Exit && x.Port == p {
+						return fmt.Errorf("port %d is already used on this node", p)
+					}
+				}
+				if st.UsedPorts(a.cfg.Port)[p] || !portFree(p) {
+					return fmt.Errorf("port %d is already in use (TCP or UDP)", p)
+				}
+			} else if ib.OnNode {
 				if !cfPortOK(p) {
 					return fmt.Errorf("Cloudflare only proxies HTTPS on ports %v", cfHTTPSPorts)
 				}
@@ -1092,7 +1152,17 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 			}
 			ib.Path = pth
 		}
-		if b.SNI != nil && ib.OnNode {
+		if b.SNI != nil && ib.Direct {
+			sni := strings.ToLower(strings.TrimSpace(*b.SNI))
+			host, port, perr := net.SplitHostPort(sni)
+			if perr != nil {
+				host, port = sni, "443"
+			}
+			if !hostRe.MatchString(host) {
+				return errors.New("bad SNI")
+			}
+			ib.SNI, ib.Dest = host, host+":"+port
+		} else if b.SNI != nil && ib.OnNode {
 			d := strings.ToLower(strings.TrimSpace(*b.SNI))
 			if !hostRe.MatchString(d) {
 				return errors.New("bad domain")
@@ -1111,7 +1181,12 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 			}
 			ib.Client = o
 		}
-		if ib.OnNode && (b.Cert != "" || b.Key != "") {
+		if ib.OnNode && !ib.Direct && b.UpIran != nil {
+			if err := setUpIran(st, ib, a.cfg.Port, *b.UpIran, b.UpPort, b.UpSNI); err != nil {
+				return err
+			}
+		}
+		if ib.OnNode && !ib.Direct && (b.Cert != "" || b.Key != "") {
 			if err := checkNodeCert(b.Cert, b.Key, ib.SNI); err != nil {
 				return err
 			}
@@ -1137,8 +1212,29 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, _ := a.store.Get()
-	if ib := st.Inbound(id); ib != nil && ib.OnNode && ib.Enabled {
+	if ib := st.Inbound(id); ib != nil && ib.Direct {
+		if err := a.applyIran(); err != nil {
+			jsonErr(w, 500, err.Error())
+			return
+		}
+		if warn := a.directSettle(id); warn != "" {
+			writeJSON(w, map[string]string{"warning": warn})
+			return
+		}
+	} else if ib != nil && ib.OnNode && ib.Enabled {
+		if b.UpIran != nil || before.UpPort > 0 {
+			if err := a.applyIran(); err != nil {
+				jsonErr(w, 500, err.Error())
+				return
+			}
+		}
 		if n := st.Node(ib.Exit); n != nil {
+			if ib.UpPort > 0 {
+				if err := hybridReach(n, ib); err != nil {
+					writeJSON(w, map[string]string{"warning": fmt.Sprintf("saved, but upload port %d of the node does not answer from this server: %v (open it in the provider's firewall)", ib.UpPort, err)})
+					return
+				}
+			}
 			if err := cdnReach(n, ib); err != nil {
 				writeJSON(w, map[string]string{"warning": fmt.Sprintf("saved, but port %d of the node does not answer from outside: %v", ib.Port, err)})
 				return

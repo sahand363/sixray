@@ -6,6 +6,13 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.5
+- **CDN inbound: upload through the Iran server (for clients without IPv6):** in Edit of a CDN inbound, tick "Upload through this server". Extra links (marked ⬆IR) are added next to the usual CDN links: the upload goes to the Iran server, which passes it on untouched over IPv6 to the node (REALITY on its own port), and the download comes through Cloudflare. Works with IPv4-only internet; the Iran server carries only the small upload part. The node serves both halves from one XHTTP inbound (two front doors with fallbacks), so clients, usage, limits, WARP and Psiphon countries stay as they are, and the usual CDN links keep working. The Test button also checks the upload door and the relay. Needs node agent 0.5.5 (updated by the panel by itself).
+
+## What's new in v0.5.4
+
+- **Direct download inbound (XHTTP + REALITY, no Cloudflare):** new preset "XHTTP Reality · direct download from node". The client sends its upload to the Iran server, which passes it on untouched over IPv6 to the node; the download comes straight from the node's IPv6 (XHTTP `downloadSettings` in the link). So the Iran server carries almost none of these clients' traffic, and no domain is needed. Same port on the Iran server and on the node; the node opens it in its firewall. Exit, WARP, Psiphon countries, limits and usage work as for CDN inbounds. The client's internet needs IPv6 for the download part (most mobile networks have it); the normal links stay for everyone else. The Test button checks the agent, Xray on the node, the port from the Iran server and the relay. Needs node agent 0.5.4 (updated by the panel by itself).
+
 ## What's new in v0.5.3
 
 - **Client settings per inbound:** in Edit, a new part sets what goes into the clients' links and subscription: TLS fingerprint, ALPN, XHTTP mode, xmux (number of connections, e.g. 4-6) and the port in the links. Put there what SixSpeed found best. The server does not change. WebSocket always gets http/1.1. A different Cloudflare port in the links (e.g. 443) needs an Origin Rule in Cloudflare that sends it to the inbound's port. Fragment cannot go in a link; set it in the client app.
@@ -91,6 +98,12 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.5**
+- **اینباند CDN: آپلود از سرور ایران (برای کاربران بدون IPv6):** در ویرایش اینباند CDN گزینه «آپلود از همین سرور» را بزنید. کنار لینک‌های معمولی CDN لینک‌های تازه با علامت ⬆IR ساخته می‌شود: آپلود به سرور ایران می‌رود و سرور ایران آن را دست‌نخورده با IPv6 به نود می‌دهد (REALITY روی پورت خودش)، و دانلود از Cloudflare می‌آید. با اینترنت فقط IPv4 هم کار می‌کند و سرور ایران فقط تکه کوچک آپلود را می‌برد. نود هر دو تکه را در یک اینباند XHTTP جواب می‌دهد، پس کاربران، مصرف، حجم، WARP و کشورهای Psiphon همان می‌مانند و لینک‌های معمولی CDN هم کار می‌کنند. دکمه تست در آپلود و رله را هم چک می‌کند. ایجنت نود 0.5.5 لازم است (پنل خودش به‌روز می‌کند).
+
+**تغییرات v0.5.4**
+- **اینباند دانلود مستقیم (XHTTP + REALITY، بدون Cloudflare):** پریست جدید «XHTTP Reality · دانلود مستقیم از نود». آپلود کاربر به سرور ایران می‌رود و سرور ایران آن را دست‌نخورده با IPv6 به نود می‌دهد؛ دانلود مستقیم از IPv6 نود می‌آید (`downloadSettings` در لینک). پس تقریباً هیچ ترافیکی از سرور ایران رد نمی‌شود و دامنه هم لازم نیست. پورت روی سرور ایران و نود یکی است و نود آن را در فایروالش باز می‌کند. خروجی، WARP، کشورهای Psiphon، حجم و مصرف مثل اینباند CDN کار می‌کنند. اینترنت کاربر برای دانلود باید IPv6 داشته باشد (بیشتر اینترنت‌های همراه دارند)؛ لینک‌های معمولی برای بقیه می‌مانند. دکمه تست ایجنت، Xray نود، پورت از سرور ایران و رله را چک می‌کند. ایجنت نود 0.5.4 لازم است (پنل خودش به‌روز می‌کند).
 
 **تغییرات v0.5.3**
 - **تنظیمات کلاینت برای هر اینباند:** در «ویرایش» بخش جدیدی هست که مشخص می‌کند چه چیزی در لینک و سابسکریپشن کاربران برود: اثر انگشت TLS، ALPN، حالت XHTTP، xmux (تعداد اتصال، مثلاً 4-6) و پورت لینک. هر چه SixSpeed بهترین پیدا کرد را آنجا بگذارید. سرور تغییری نمی‌کند. WebSocket همیشه http/1.1 می‌گیرد. پورت دیگر کلودفلر در لینک (مثلاً 443) به Origin Rule در Cloudflare نیاز دارد که آن را به پورت اینباند بفرستد. Fragment در لینک جا نمی‌شود؛ در برنامه کاربر روشنش کنید.

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -63,7 +62,10 @@ func normClientOpts(ib *Inbound, o *ClientOpts) (*ClientOpts, error) {
 	if c.LinkPort == ib.Port {
 		c.LinkPort = 0
 	}
-	if ib.OnNode && c.LinkPort != 0 && !cfPortOK(c.LinkPort) {
+	if ib.Direct { // the Iran relay listens on the node's port
+		c.LinkPort = 0
+	}
+	if ib.OnNode && !ib.Direct && c.LinkPort != 0 && !cfPortOK(c.LinkPort) {
 		return nil, fmt.Errorf("Cloudflare only proxies HTTPS on ports %v", cfHTTPSPorts)
 	}
 	// what does not apply to this inbound
@@ -131,14 +133,4 @@ func (ib *Inbound) linkMode() string {
 		return o.Mode
 	}
 	return "auto"
-}
-
-// linkExtra: the XHTTP "extra" JSON of the links, "" = none.
-func (ib *Inbound) linkExtra() string {
-	o := ib.opts()
-	if o.Xmux == "" || ib.Network != "xhttp" {
-		return ""
-	}
-	b, _ := json.Marshal(map[string]any{"xmux": map[string]any{"maxConnections": o.Xmux}})
-	return string(b)
 }

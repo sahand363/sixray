@@ -65,6 +65,15 @@ type CDNInbound struct {
 	// since 0.5.2: Psiphon countries; Users then also holds each client's
 	// copy per country (email "name~DE", its own UUID)
 	Countries []string `json:"countries,omitempty"`
+	// since 0.5.3: "reality" for a direct download inbound (no Cert/Key)
+	Security    string `json:"security,omitempty"`
+	RealityPriv string `json:"realityPriv,omitempty"`
+	ShortID     string `json:"shortId,omitempty"`
+	Dest        string `json:"dest,omitempty"`
+	// since 0.5.5: upload door with REALITY on UpPort (hybrid.go); the
+	// keys are in RealityPriv / ShortID / Dest, Security stays TLS
+	UpPort int    `json:"upPort,omitempty"`
+	UpSNI  string `json:"upSNI,omitempty"`
 }
 
 type CDNUser struct {
@@ -82,6 +91,12 @@ func cdnInboundsFor(st *State, n *Node) []CDNInbound {
 		}
 		ni := CDNInbound{Tag: ib.Tag, Port: ib.Port, Path: ib.Path, SNI: ib.SNI, Cert: ib.NodeCert, Key: ib.NodeKey,
 			Egress: orDefault(ib.Egress, egressWarp), Users: []CDNUser{}}
+		if ib.Direct {
+			ni.Security, ni.RealityPriv, ni.ShortID, ni.Dest = "reality", ib.RealityPriv, ib.ShortID, ib.Dest
+			ni.Cert, ni.Key = "", ""
+		} else if ib.UpPort > 0 {
+			ni.UpPort, ni.UpSNI, ni.RealityPriv, ni.ShortID, ni.Dest = ib.UpPort, ib.UpSNI, ib.RealityPriv, ib.ShortID, ib.UpDest
+		}
 		ni.Countries = countriesFor(st, ib)
 		for _, c := range st.Clients {
 			if c.Active() && clientIn(c, ib.ID) {
@@ -267,13 +282,25 @@ func cdnNodeParts(list []CDNInbound, rest string, cfonOut map[string]string) (in
 		for _, u := range ib.Users {
 			users = append(users, M{"id": u.ID, "email": u.Email, "level": 1})
 		}
-		inbounds = append(inbounds, M{"tag": tag, "listen": "::", "port": ib.Port, "protocol": "vless",
-			"settings": M{"clients": users, "decryption": "none"},
-			"streamSettings": M{"network": "xhttp", "security": "tls",
+		ss := M{"network": "xhttp", "security": "tls",
+			"xhttpSettings": M{"path": ib.Path, "mode": "auto"},
+			"tlsSettings": M{"serverName": ib.SNI, "minVersion": "1.2", "alpn": []string{"h2", "http/1.1"},
+				"certificates": []M{{"certificate": pemLines(ib.Cert), "key": pemLines(ib.Key)}}}}
+		if ib.Security == "reality" { // direct download inbound (direct.go)
+			ss = M{"network": "xhttp", "security": "reality",
 				"xhttpSettings": M{"path": ib.Path, "mode": "auto"},
-				"tlsSettings": M{"serverName": ib.SNI, "minVersion": "1.2", "alpn": []string{"h2", "http/1.1"},
-					"certificates": []M{{"certificate": pemLines(ib.Cert), "key": pemLines(ib.Key)}}}},
-			"sniffing": M{"enabled": true, "destOverride": []string{"http", "tls", "quic"}, "routeOnly": true}})
+				"realitySettings": M{"show": false, "dest": ib.Dest, "xver": 0, "serverNames": []string{ib.SNI},
+					"privateKey": ib.RealityPriv, "shortIds": []string{ib.ShortID}}}
+		}
+		in := M{"tag": tag, "listen": "::", "port": ib.Port, "protocol": "vless",
+			"settings":       M{"clients": users, "decryption": "none"},
+			"streamSettings": ss,
+			"sniffing":       M{"enabled": true, "destOverride": []string{"http", "tls", "quic"}, "routeOnly": true}}
+		if ib.UpPort > 0 && ib.Security != "reality" { // two doors (hybrid.go)
+			inbounds = append(inbounds, hybridNodeInbounds(ib, in)...)
+		} else {
+			inbounds = append(inbounds, in)
+		}
 		if ib.Egress == egressV6 {
 			rules = append(rules,
 				M{"type": "field", "inboundTag": []string{tag}, "ip": []string{"::/0"}, "outboundTag": "direct"},
@@ -303,6 +330,9 @@ func checkNodeInbounds(c *NodeConf, list []CDNInbound) error {
 	if c.Link != nil {
 		for _, ib := range c.Link.Inbounds {
 			running[ib.Port] = true
+			if ib.UpPort > 0 {
+				running[ib.UpPort] = true
+			}
 		}
 	}
 	seen := map[int]bool{}
@@ -319,6 +349,27 @@ func checkNodeInbounds(c *NodeConf, list []CDNInbound) error {
 		seen[ib.Port] = true
 		if !running[ib.Port] && !portFree(ib.Port) {
 			return fmt.Errorf("port %d is busy on the node", ib.Port)
+		}
+		if ib.UpPort > 0 && ib.Security != "reality" {
+			if ib.UpPort > 65535 || seen[ib.UpPort] {
+				return fmt.Errorf("upload port %d is used twice", ib.UpPort)
+			}
+			if what, ok := busy[ib.UpPort]; ok {
+				return fmt.Errorf("upload port %d is used by the %s on the node", ib.UpPort, what)
+			}
+			seen[ib.UpPort] = true
+			if !running[ib.UpPort] && !portFree(ib.UpPort) {
+				return fmt.Errorf("upload port %d is busy on the node", ib.UpPort)
+			}
+			if ib.RealityPriv == "" || ib.ShortID == "" || ib.Dest == "" || ib.UpSNI == "" {
+				return fmt.Errorf("CDN inbound %s: REALITY keys of the upload door missing", ib.Tag)
+			}
+		}
+		if ib.Security == "reality" {
+			if ib.RealityPriv == "" || ib.ShortID == "" || ib.Dest == "" {
+				return fmt.Errorf("direct inbound %s: REALITY keys missing", ib.Tag)
+			}
+			continue
 		}
 		if _, err := tls.X509KeyPair([]byte(ib.Cert), []byte(ib.Key)); err != nil {
 			return fmt.Errorf("CDN inbound %s certificate: %v", ib.Tag, err)
@@ -388,6 +439,9 @@ func cdnPortScan(c *NodeConf) []CDNPort {
 	if c.Link != nil {
 		for _, ib := range c.Link.Inbounds {
 			own[ib.Port] = true
+			if ib.UpPort > 0 {
+				own[ib.UpPort] = true
+			}
 		}
 	}
 	out := []CDNPort{}
@@ -439,6 +493,9 @@ func openCDNPorts(c *NodeConf) {
 	}
 	for _, ib := range c.Link.Inbounds {
 		openCDNFirewall(ib.Port)
+		if ib.UpPort > 0 {
+			openCDNFirewall(ib.UpPort)
+		}
 	}
 }
 
@@ -565,6 +622,10 @@ func (a *App) handleCDNTest(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 404, "no such CDN inbound")
 		return
 	}
+	if ib.Direct {
+		a.handleDirectTest(w, ib, st)
+		return
+	}
 	n := st.Node(ib.Exit)
 	if n == nil {
 		jsonErr(w, 400, "the exit node is gone")
@@ -580,10 +641,14 @@ func (a *App) handleCDNTest(w http.ResponseWriter, r *http.Request) {
 	if err := agentCall(n, "GET", "/v1/status", nil, nil, &s, 20*time.Second); err != nil {
 		out = append(out, check{"agent", false, err.Error()})
 	} else {
-		ok := !versionLess(s.Version, minCDNAgent)
+		need := minCDNAgent
+		if ib.UpPort > 0 {
+			need = minHybridAgent
+		}
+		ok := !versionLess(s.Version, need)
 		info := "v" + s.Version
 		if !ok {
-			info += " (needs " + minCDNAgent + ": press Update agent on the node)"
+			info += " (needs " + need + ": press Update agent on the node)"
 		}
 		out = append(out, check{"agent", ok, info})
 		xi := "running"
@@ -638,6 +703,11 @@ func (a *App) handleCDNTest(w http.ResponseWriter, r *http.Request) {
 		out = append(out, check{"via Cloudflare", false, err.Error()})
 	} else {
 		out = append(out, check{"via Cloudflare", true, "Cloudflare reaches the node"})
+	}
+	if ib.UpPort > 0 {
+		for _, c := range hybridChecks(n, ib) {
+			out = append(out, check{c[0], c[1] == "ok", c[2]})
+		}
 	}
 	writeJSON(w, out)
 }

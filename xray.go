@@ -292,6 +292,20 @@ func BuildIranConfig(st *State) M {
 			rules = append(rules, M{"type": "field", "inboundTag": []string{tag}, "outboundTag": nodeOutboundTag(n.ID, "")})
 		}
 	}
+	// direct download inbounds: the upload part goes on untouched to the
+	// node (direct.go)
+	for _, ib := range st.Inbounds {
+		if ib.Enabled && ib.Direct && ready[ib.Exit] != nil {
+			in, rule := directRelay(ib, ready[ib.Exit])
+			inbounds = append(inbounds, in)
+			rules = append(rules, rule)
+		}
+		if ib.Enabled && ib.OnNode && !ib.Direct && ib.UpPort > 0 && ready[ib.Exit] != nil {
+			in, rule := hybridRelay(ib, ready[ib.Exit])
+			inbounds = append(inbounds, in)
+			rules = append(rules, rule)
+		}
+	}
 	rules = append(rules, M{"type": "field", "outboundTag": "block",
 		"ip": []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "fc00::/7", "fe80::/10", "::1/128"}})
 	byExit := map[string][]string{}

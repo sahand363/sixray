@@ -697,25 +697,29 @@ $('#addNodeBtn').onclick = () => {
 };
 
 // ---------- inbounds ----------
-const PRESETS = [['reality', 'VLESS Reality (TCP)'], ['xhttp-tls', 'VLESS XHTTP + TLS'], ['ws-tls', 'VLESS WS + TLS'], ['trojan', 'Trojan TLS'], ['vmess', 'VMess WS'], ['ss', 'Shadowsocks'], ['cdn', 'CDN (Cloudflare) → node']];
+const PRESETS = [['reality', 'VLESS Reality (TCP)'], ['xhttp-tls', 'VLESS XHTTP + TLS'], ['ws-tls', 'VLESS WS + TLS'], ['trojan', 'Trojan TLS'], ['vmess', 'VMess WS'], ['ss', 'Shadowsocks'], ['cdn', 'CDN (Cloudflare) → node'], ['direct', 'XHTTP Reality · direct download from node']];
 // CDN inbounds (since 0.5.0): VLESS XHTTP TLS on the exit node itself,
 // reached through Cloudflare; the Iran server carries none of it
 Object.assign(T.en, {
   cdnDomain: 'Domain (Cloudflare record → node)', cdnCert: 'Certificate (PEM)', cdnKey: 'Private key (PEM)',
   cdnAddrs: 'Addresses for the links (clean Cloudflare IPs, one per line; empty = the domain)', cdnPort: 'Port (empty = auto)',
   cdnHint: 'Clients connect to Cloudflare, Cloudflare to the node over IPv6; the Iran server carries none of this traffic. In Cloudflare: an AAAA record for the domain → the node IPv6, orange cloud (Proxied); SSL/TLS mode Full (strict); SSL/TLS → Origin Server → Create certificate, paste the certificate and key here. REALITY cannot go through Cloudflare, so this is XHTTP + TLS. One link per address.',
+  ddPill: 'Direct download · node', ddHint: 'Upload goes through this server, download comes straight from the node\'s IPv6 (no domain, no Cloudflare). The client\'s internet needs IPv6 for the download part (most mobile networks have it). The same port is used here and on the node.', ddNeedNode: 'A direct download inbound runs on a node: choose the exit node.',
   coTitle: 'Client settings (only the links change)', coHint: 'Empty = SixRay\'s default. Use what SixSpeed found best. Clients update their subscription.', coFP: 'TLS fingerprint', coALPN: 'ALPN', coMode: 'XHTTP mode', coXmux: 'xmux (connections, e.g. 4-6)', coLinkPort: 'Port in the links', coLinkPortHint: 'Another Cloudflare port in the links (e.g. 443) works only with an Origin Rule in Cloudflare that sends it to the inbound\'s port.', coFrag: 'Fragment cannot be put in a link: set it in the client app (v2rayNG / Hiddify) if SixSpeed found it better.', coWS: 'WebSocket always uses http/1.1.', coDef: 'default',
   ibEdit: 'Edit', portFix: 'Port', cdnPortFix: 'Port (443, 2053, 2083, 2087, 2096, 8443)', pathFix: 'Path', editLinks: 'Changing the port, path or domain changes the clients\' links: they update their subscription.',
-  cdnTest: 'Test', ct_agent: 'Node agent', ct_node_xray: 'Xray on the node', ct_port_on_node: 'Port on the node', ct_from_outside: 'Port from outside (from the Iran server)', ct_DNS: 'Domain in Cloudflare (orange cloud)', ct_via_Cloudflare: 'Through Cloudflare to the node', ct_warp: 'WARP on the node (IPv4)',
+  cdnTest: 'Test', ct_agent: 'Node agent', ct_node_xray: 'Xray on the node', ct_port_on_node: 'Port on the node', ct_from_outside: 'Port from outside (from the Iran server)', ct_DNS: 'Domain in Cloudflare (orange cloud)', ct_via_Cloudflare: 'Through Cloudflare to the node', ct_warp: 'WARP on the node (IPv4)', ct_relay: 'Upload relay on this server',
+  upTitle: 'Upload through this server (for clients without IPv6)', upOn: 'Also give links that send the upload through this server (IPv6 to the node) and take the download through Cloudflare', upPort: 'Upload port (here and on the node; empty = auto)', upHint: 'Works with IPv4-only internet. This server carries only the small upload part. The links are added next to the usual CDN links, marked ⬆IR. The node\'s agent updates itself to 0.5.5.', upPill: '⬆ via Iran', ct_upload_door: 'Upload door on the node (from this server)',
   cdnNeedNode: 'A CDN inbound runs on a node: choose the exit node.', cdnPill: 'CDN · on node', cdnEdit: 'CDN settings', cdnNewCert: 'New certificate (empty = keep)', save: 'Save',
 });
 Object.assign(T.fa, {
   cdnDomain: 'دامنه (رکورد Cloudflare به نود)', cdnCert: 'گواهی (PEM)', cdnKey: 'کلید خصوصی (PEM)',
   cdnAddrs: 'آدرس‌های لینک (آی‌پی تمیز Cloudflare، هر خط یکی؛ خالی = خود دامنه)', cdnPort: 'پورت (خالی = خودکار)',
   cdnHint: 'کاربر به Cloudflare وصل می‌شود و Cloudflare با IPv6 به نود؛ هیچ ترافیکی از سرور ایران رد نمی‌شود. در Cloudflare: رکورد AAAA دامنه به IPv6 نود با ابر نارنجی (Proxied)؛ حالت SSL/TLS روی Full (strict)؛ از SSL/TLS → Origin Server → Create certificate گواهی بسازید و گواهی و کلید را اینجا بگذارید. REALITY از Cloudflare رد نمی‌شود، پس این XHTTP + TLS است. برای هر آدرس یک لینک ساخته می‌شود.',
+  ddPill: 'دانلود مستقیم · نود', ddHint: 'آپلود از همین سرور می‌رود و دانلود مستقیم از IPv6 نود می‌آید (بدون دامنه و Cloudflare). اینترنت کاربر برای دانلود باید IPv6 داشته باشد (بیشتر اینترنت‌های همراه دارند). همین پورت هم اینجا و هم روی نود استفاده می‌شود.', ddNeedNode: 'اینباند دانلود مستقیم روی نود اجرا می‌شود: نود خروجی را انتخاب کنید.',
   coTitle: 'تنظیمات کلاینت (فقط لینک‌ها عوض می‌شوند)', coHint: 'خالی = پیش‌فرض SixRay. هر چه SixSpeed بهترین پیدا کرد را بگذارید. کاربران سابسکریپشن را به‌روز کنند.', coFP: 'اثر انگشت TLS', coALPN: 'ALPN', coMode: 'حالت XHTTP', coXmux: 'xmux (تعداد اتصال، مثلاً 4-6)', coLinkPort: 'پورت در لینک', coLinkPortHint: 'پورت دیگر کلودفلر در لینک (مثلاً 443) فقط با Origin Rule در Cloudflare کار می‌کند که آن را به پورت اینباند بفرستد.', coFrag: 'Fragment در لینک جا نمی‌شود: اگر SixSpeed بهتر دید، در خود برنامه کاربر (v2rayNG / Hiddify) روشنش کنید.', coWS: 'WebSocket همیشه http/1.1 است.', coDef: 'پیش‌فرض',
   ibEdit: 'ویرایش', portFix: 'پورت', cdnPortFix: 'پورت (443، 2053، 2083، 2087، 2096، 8443)', pathFix: 'مسیر', editLinks: 'با عوض کردن پورت، مسیر یا دامنه لینک کاربران عوض می‌شود: سابسکریپشن را به‌روز کنند.',
-  cdnTest: 'تست', ct_agent: 'ایجنت نود', ct_node_xray: 'Xray روی نود', ct_port_on_node: 'پورت روی نود', ct_from_outside: 'پورت از بیرون (از سرور ایران)', ct_DNS: 'دامنه در Cloudflare (ابر نارنجی)', ct_via_Cloudflare: 'از Cloudflare تا نود', ct_warp: 'WARP روی نود (IPv4)',
+  cdnTest: 'تست', ct_agent: 'ایجنت نود', ct_node_xray: 'Xray روی نود', ct_port_on_node: 'پورت روی نود', ct_from_outside: 'پورت از بیرون (از سرور ایران)', ct_DNS: 'دامنه در Cloudflare (ابر نارنجی)', ct_via_Cloudflare: 'از Cloudflare تا نود', ct_warp: 'WARP روی نود (IPv4)', ct_relay: 'رله آپلود روی همین سرور',
+  upTitle: 'آپلود از همین سرور (برای کاربران بدون IPv6)', upOn: 'لینک‌هایی هم بساز که آپلود از همین سرور (با IPv6 به نود) برود و دانلود از Cloudflare بیاید', upPort: 'پورت آپلود (اینجا و روی نود؛ خالی = خودکار)', upHint: 'با اینترنت فقط IPv4 هم کار می‌کند. این سرور فقط تکه کوچک آپلود را می‌برد. لینک‌ها کنار لینک‌های معمولی CDN اضافه می‌شوند با علامت ⬆IR. ایجنت نود خودش به 0.5.5 به‌روز می‌شود.', upPill: '⬆ از ایران', ct_upload_door: 'در آپلود روی نود (از همین سرور)',
   cdnNeedNode: 'اینباند CDN روی نود اجرا می‌شود: نود خروجی را انتخاب کنید.', cdnPill: 'CDN · روی نود', cdnEdit: 'تنظیمات CDN', cdnNewCert: 'گواهی جدید (خالی = همان قبلی)', save: 'ذخیره',
 });
 function exitOptions(sel) {
@@ -729,11 +733,11 @@ function renderInbounds() {
     const eg = ib.exit && !missing ? `<span class="pill ${v6 ? 'warn' : ''}">${v6 ? t('bV6') : t('bWarp')}</span>` : '';
     const egSel = ib.exit && !missing ? `<label style="min-width:170px"><span>${t('egress')}</span><select data-a="egress"><option value="warp" ${v6 ? '' : 'selected'}>${t('egWarp')}</option><option value="v6" ${v6 ? 'selected' : ''}>${t('egV6')}</option></select></label>` : '';
     return `<div class="card" data-id="${ib.id}"><div class="ib-head"><div class="ib-title"><span class="dot ${ib.enabled ? '' : 'gray'}"></span><b>${esc(ib.remark)}</b>
-      <span class="pill">${esc(ib.protocol)}</span><span class="pill gray" dir="ltr">${esc(ib.network)} · ${esc(ib.security)}</span><span class="pill gray" dir="ltr">:${ib.port}</span>${ib.onNode ? `<span class="pill">${t('cdnPill')}</span>` : ''}${eg}${missing ? `<span class="pill bad">${t('missingNode')}</span>` : ''}</div>
+      <span class="pill">${esc(ib.protocol)}</span><span class="pill gray" dir="ltr">${esc(ib.network)} · ${esc(ib.security)}</span><span class="pill gray" dir="ltr">:${ib.port}</span>${ib.direct ? `<span class="pill">${t('ddPill')}</span>` : ib.onNode ? `<span class="pill">${t('cdnPill')}</span>${ib.upPort ? `<span class="pill" dir="ltr">${t('upPill')} :${ib.upPort}</span>` : ''}` : ''}${eg}${missing ? `<span class="pill bad">${t('missingNode')}</span>` : ''}</div>
       <div class="actions"><label class="switch"><input type="checkbox" data-a="en" ${ib.enabled ? 'checked' : ''}><span>${t('enabled')}</span></label>
       <label style="min-width:170px"><span>${t('exit')}</span><select data-a="exit">${ib.onNode ? exitOptions(ib.exit).replace(/^<option value="">[^<]*<\/option>/, '') : exitOptions(ib.exit)}</select></label>${egSel}
       <button class="btn small" data-a="edit">${t('ibEdit')}</button>${ib.onNode ? `<button class="btn small" data-a="test">${t('cdnTest')}</button>` : ''}<button class="btn small danger" data-a="del">${t('del')}</button></div></div>
-      <p class="muted mono">${ib.sni ? 'SNI ' + esc(ib.sni) + ' · ' : ''}${ib.path ? 'path ' + esc(ib.path) + ' · ' : ''}${ib.onNode && ib.cdnAddrs && ib.cdnAddrs.length ? esc(ib.cdnAddrs.join(', ')) + ' · ' : ''}${ib.clients} ${t('clients')}</p></div>`;
+      <p class="muted mono">${ib.sni ? 'SNI ' + esc(ib.sni) + ' · ' : ''}${ib.path ? 'path ' + esc(ib.path) + ' · ' : ''}${ib.onNode && !ib.direct && ib.cdnAddrs && ib.cdnAddrs.length ? esc(ib.cdnAddrs.join(', ')) + ' · ' : ''}${ib.clients} ${t('clients')}</p></div>`;
   }).join('') : `<div class="card empty">${t('noInbounds')}</div>`;
   el.querySelectorAll('[data-a]').forEach(b => {
     const id = b.closest('[data-id]').dataset.id;
@@ -762,22 +766,28 @@ function clientOptsForm(ib) {
     ${ws ? `<p class="muted full">${t('coWS')}</p>` : ''}
     ${xh ? `<label><span>${t('coMode')}</span>${sel('co_mode', ['auto', 'packet-up', 'stream-up', 'stream-one'], o.mode)}</label>
     <label><span>${t('coXmux')}</span><input name="co_xmux" value="${esc(o.xmux || '')}" placeholder="4-6" dir="ltr"></label>` : ''}
-    <label><span>${t('coLinkPort')}</span><input name="co_port" type="number" min="1" max="65535" value="${o.linkPort || ''}" placeholder="${ib.port}" dir="ltr" ${ib.onNode ? 'list="cfports2"' : ''}></label>
-    ${ib.onNode ? '<datalist id="cfports2"><option value="443"><option value="2053"><option value="2083"><option value="2087"><option value="2096"><option value="8443"></datalist>' : ''}
-    <p class="muted full">${t('coLinkPortHint')}</p><p class="muted full">${t('coFrag')}</p>`;
+    ${ib.direct ? '' : `<label><span>${t('coLinkPort')}</span><input name="co_port" type="number" min="1" max="65535" value="${o.linkPort || ''}" placeholder="${ib.port}" dir="ltr" ${ib.onNode && !ib.direct ? 'list="cfports2"' : ''}></label>
+    ${ib.onNode && !ib.direct ? '<datalist id="cfports2"><option value="443"><option value="2053"><option value="2083"><option value="2087"><option value="2096"><option value="8443"></datalist>' : ''}
+    <p class="muted full">${t('coLinkPortHint')}</p>`}<p class="muted full">${t('coFrag')}</p>`;
 }
 function editInbound(ib) {
-  const cdn = ib.onNode, hasPath = ib.network !== 'tcp';
+  const cdn = ib.onNode && !ib.direct, hasPath = ib.network !== 'tcp';
   const m = modal(`<h3>${t('ibEdit')} — ${esc(ib.remark)}</h3><form class="form" id="ef">
     <label><span>${t('name')}</span><input name="remark" value="${esc(ib.remark)}"></label>
     <label><span>${cdn ? t('cdnPortFix') : t('portFix')}</span><input name="port" type="number" min="1" max="65535" value="${ib.port}" dir="ltr" ${cdn ? 'list="cfports"' : ''}></label>
     ${cdn ? '<datalist id="cfports"><option value="443"><option value="2053"><option value="2083"><option value="2087"><option value="2096"><option value="8443"></datalist>' : ''}
+    ${ib.direct ? `<label><span>Reality SNI</span><input name="sni" value="${esc(ib.sni || '')}" dir="ltr"></label>` : ''}
     ${hasPath ? `<label><span>${t('pathFix')}</span><input name="path" value="${esc(ib.path || '')}" dir="ltr"></label>` : ''}
     ${cdn ? `<label><span>${t('cdnDomain')}</span><input name="sni" value="${esc(ib.sni || '')}" dir="ltr"></label>
     <label class="full"><span>${t('cdnAddrs')}</span><textarea class="ports" name="addrs" rows="4">${esc((ib.cdnAddrs || []).join('\n'))}</textarea></label>
     <p class="muted full">${t('cdnNewCert')}</p>
     <label class="full"><span>${t('cdnCert')}</span><textarea class="ports" name="cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
-    <label class="full"><span>${t('cdnKey')}</span><textarea class="ports" name="key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>` : ''}
+    <label class="full"><span>${t('cdnKey')}</span><textarea class="ports" name="key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
+    <h4 class="full" style="margin:10px 0 0">${t('upTitle')}</h4>
+    <label class="switch full"><input type="checkbox" name="upIran" ${ib.upPort ? 'checked' : ''}><span>${t('upOn')}</span></label>
+    <label><span>${t('upPort')}</span><input name="upPort" type="number" min="1" max="65535" value="${ib.upPort || ''}" dir="ltr"></label>
+    <label><span>Reality SNI</span><input name="upSNI" value="${esc(ib.upSNI || '')}" placeholder="addons.mozilla.org" dir="ltr"></label>
+    <p class="muted full">${t('upHint')}</p>` : ''}
     ${clientOptsForm(ib)}
     <p class="muted full">${t('editLinks')}</p>
     <p class="err full" id="efErr"></p>
@@ -787,7 +797,8 @@ function editInbound(ib) {
     e.preventDefault(); const f = new FormData(e.target); const btn = e.target.querySelector('.primary'); btn.disabled = true;
     const body = { remark: f.get('remark'), port: +f.get('port') || ib.port };
     if (hasPath) body.path = f.get('path');
-    if (cdn) Object.assign(body, { sni: f.get('sni'), cdnAddrs: f.get('addrs'), cert: f.get('cert'), key: f.get('key') });
+    if (ib.direct) body.sni = f.get('sni');
+    if (cdn) Object.assign(body, { sni: f.get('sni'), cdnAddrs: f.get('addrs'), cert: f.get('cert'), key: f.get('key'), upIran: !!f.get('upIran'), upPort: +f.get('upPort') || 0, upSNI: f.get('upSNI') || '' });
     if (ib.security !== 'none') body.client = { fp: f.get('co_fp') || '', alpn: f.get('co_alpn') || '', mode: f.get('co_mode') || '', xmux: (f.get('co_xmux') || '').trim(), linkPort: +f.get('co_port') || 0 };
     try { const r = await api('inbounds/' + ib.id, { method: 'PUT', body }); closeModal(); toast(r.warning || 'OK', r.warning ? 8000 : 2200); load(); }
     catch (er) { m.querySelector('#efErr').textContent = er.message; btn.disabled = false; }
@@ -812,6 +823,7 @@ $('#addInboundBtn').onclick = () => {
     <label class="rsni"><span>Reality SNI</span><input name="sni" placeholder="addons.mozilla.org" dir="ltr"></label>
     <label class="rpath hidden"><span>${t('path')}</span><input name="path" dir="ltr"></label>
     <p class="cdn hidden full muted">${t('cdnHint')}</p>
+    <p class="ddh hidden full muted">${t('ddHint')}</p>
     <label class="cdn hidden"><span>${t('cdnDomain')}</span><input name="domain" placeholder="cdn.example.com" dir="ltr"></label>
     <label class="cdn hidden full"><span>${t('cdnAddrs')}</span><textarea class="ports" name="addrs" rows="3" placeholder="104.16.0.1"></textarea></label>
     <label class="cdn hidden full"><span>${t('cdnCert')}</span><textarea class="ports" name="cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
@@ -824,12 +836,13 @@ $('#addInboundBtn').onclick = () => {
   const sel = m.querySelector('[name=preset]');
   const portIn = m.querySelector('[name=port]'), portLbl = portIn.previousElementSibling;
   const upd = () => {
-    const cdn = sel.value === 'cdn';
-    m.querySelector('.rsni').classList.toggle('hidden', sel.value !== 'reality'); m.querySelector('.rpath').classList.toggle('hidden', !['ws-tls', 'xhttp-tls', 'vmess', 'cdn'].includes(sel.value));
+    const cdn = sel.value === 'cdn', dd = sel.value === 'direct', onNode = cdn || dd;
+    m.querySelector('.rsni').classList.toggle('hidden', !['reality', 'direct'].includes(sel.value)); m.querySelector('.rpath').classList.toggle('hidden', !['ws-tls', 'xhttp-tls', 'vmess', 'cdn', 'direct'].includes(sel.value));
+    m.querySelector('.ddh').classList.toggle('hidden', !dd);
     m.querySelectorAll('.cdn').forEach(x => x.classList.toggle('hidden', !cdn));
     portLbl.textContent = cdn ? t('cdnPort') : t('port'); portIn.placeholder = cdn ? 'auto' : '';
-    const d = m.querySelector('[name=exit] option[value=""]'); if (d) d.disabled = cdn;
-    if (cdn && !m.querySelector('[name=exit]').value) { const o = m.querySelector('[name=exit] option:not([value=""])'); if (o) { m.querySelector('[name=exit]').value = o.value; updEg(); } }
+    const d = m.querySelector('[name=exit] option[value=""]'); if (d) d.disabled = onNode;
+    if (onNode && !m.querySelector('[name=exit]').value) { const o = m.querySelector('[name=exit] option:not([value=""])'); if (o) { m.querySelector('[name=exit]').value = o.value; updEg(); } }
   };
   const exitSel = m.querySelector('[name=exit]');
   function updEg() { m.querySelector('.egsel').classList.toggle('hidden', !exitSel.value); }
@@ -841,6 +854,7 @@ $('#addInboundBtn').onclick = () => {
     try {
       const cdn = f.get('preset') === 'cdn';
       if (cdn && !f.get('exit')) throw new Error(t('cdnNeedNode'));
+      if (f.get('preset') === 'direct' && !f.get('exit')) throw new Error(t('ddNeedNode'));
       const r = await api('inbounds', { method: 'POST', body: { preset: f.get('preset'), remark: f.get('remark'), port: +f.get('port') || 0, sni: cdn ? f.get('domain') : f.get('sni'), path: f.get('path'), exit: f.get('exit'), egress: f.get('egress') || 'warp', addAll: !!f.get('addAll'), cdnAddrs: cdn ? f.get('addrs') : '', cert: cdn ? f.get('cert') : '', key: cdn ? f.get('key') : '' } });
       closeModal(); if (r.warning) toast(r.warning, 6000); load();
     } catch (er) { m.querySelector('#ifErr').textContent = er.message; }

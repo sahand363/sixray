@@ -462,6 +462,12 @@ func (a *App) pushNode(id string) error {
 		if nodeHasCDN(st, n) {
 			need = minCDNAgent
 		}
+		if nodeHasDirect(st, n) {
+			need = minDirectAgent
+		}
+		if nodeHasHybrid(st, n) {
+			need = minHybridAgent
+		}
 		if versionLess(s.Version, need) {
 			a.nodeLog(id, "Agent v%s is older than %s: sending agent v%s first ...", s.Version, need, version)
 			if err := a.updateNodeAgentWait(id); err != nil {
