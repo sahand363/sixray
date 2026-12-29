@@ -163,6 +163,15 @@ func (a *App) clientLinks(st *State, c *Client, withName ...bool) []linkItem {
 					r += " (" + c.Name + ")"
 				}
 				out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, ib, c, cc, r, addrs[0]), Country: cc})
+				// and through this server for the upload (since 0.5.6)
+				if !ib.Direct && ib.UpPort > 0 {
+					h := hybridLinkInbound(ib, addrs[0])
+					r := countryRemark(ib, cc) + " ⬆IR"
+					if len(withName) > 0 && withName[0] {
+						r += " (" + c.Name + ")"
+					}
+					out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, h, c, cc, r, a.linkHost(h)), Country: cc})
+				}
 			}
 			continue
 		}

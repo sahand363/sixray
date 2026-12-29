@@ -87,6 +87,26 @@ func TestHybridInbound(t *testing.T) {
 		_ = os.WriteFile(out+"/node.json", j, 0o644)
 		_ = os.WriteFile(out+"/link.txt", []byte(links[1].Link+"\n"+ib.RealityPub+"\n"), 0o644)
 	}
+	// Psiphon country: a usual and an upload-through-Iran link, same copy UUID
+	n.Countries = []string{"DE"}
+	n.Agent = &AgentStatus{Paths: []string{"warp", "v6", cfonPrefix + "DE"}}
+	if len(countriesFor(st, ib)) == 1 {
+		links = a.clientLinks(st, c)
+		var plain, up string
+		for _, l := range links {
+			if l.Country == "DE" && strings.Contains(l.Remark, "⬆IR") {
+				up = l.Link
+			} else if l.Country == "DE" {
+				plain = l.Link
+			}
+		}
+		want := derivedUUID(c.UUID, cfonPrefix+"DE")
+		if plain == "" || up == "" || !strings.Contains(up, want+"@203.0.113.7:") || !strings.Contains(up, "security=reality") {
+			t.Errorf("country links %v", links)
+		}
+	} else {
+		t.Log("node not ready for countries in this test")
+	}
 	// off again: back to one inbound on the node, one link
 	if err := setUpIran(st, ib, 1, false, nil, nil); err != nil {
 		t.Fatal(err)
