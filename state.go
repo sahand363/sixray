@@ -136,9 +136,12 @@ type Inbound struct {
 	// Egress on the exit node (since 0.2.0): "warp" = IPv6 direct + IPv4 via
 	// WARP (the default, and what every older inbound used), "v6" = IPv6
 	// only, IPv4 destinations are blocked.
-	Egress  string `json:"egress,omitempty"`
-	Enabled bool   `json:"enabled"`
-	Created int64  `json:"created"`
+	Egress string `json:"egress,omitempty"`
+	// since 0.5.6: YouTube and Google leave the node through WARP (with
+	// egress "warp" or "v6"); "warpall" sends everything through WARP
+	GoogleWarp bool  `json:"googleWarp,omitempty"`
+	Enabled    bool  `json:"enabled"`
+	Created    int64 `json:"created"`
 	// CDN inbound (since 0.5.0, preset "cdn"): it runs on the exit node
 	// itself, not on the Iran server. Clients reach it through Cloudflare
 	// (a proxied AAAA record of SNI pointing at the node), so their traffic
@@ -366,8 +369,9 @@ func migrate(st *State) {
 		}
 	}
 	for _, ib := range st.Inbounds {
-		if ib.Egress != egressV6 {
-			ib.Egress = egressWarp // 0.1.x inbounds: WARP (unchanged behaviour)
+		ib.Egress = normEgress(ib.Egress) // 0.1.x inbounds: WARP (unchanged behaviour)
+		if ib.Egress == egressWarpAll {
+			ib.GoogleWarp = false
 		}
 	}
 	for _, n := range st.Nodes {

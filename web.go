@@ -835,6 +835,8 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		Exit   string `json:"exit"`
 		Egress string `json:"egress"`
 		AddAll bool   `json:"addAll"`
+		// since 0.5.6
+		GoogleWarp bool `json:"googleWarp"`
 		// preset "cdn" (since 0.5.0)
 		CDNAddrs string `json:"cdnAddrs"`
 		Cert     string `json:"cert"`
@@ -857,10 +859,9 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, "bad name")
 		return
 	}
-	if b.Egress != egressV6 {
-		b.Egress = egressWarp
-	}
-	ib := &Inbound{ID: randHex(4), Preset: b.Preset, Remark: b.Remark, Exit: b.Exit, Egress: b.Egress, Enabled: true, Created: time.Now().Unix()}
+	b.Egress = normEgress(b.Egress)
+	ib := &Inbound{ID: randHex(4), Preset: b.Preset, Remark: b.Remark, Exit: b.Exit, Egress: b.Egress, Enabled: true, Created: time.Now().Unix(),
+		GoogleWarp: b.GoogleWarp && b.Egress != egressWarpAll}
 	ib.Tag = "in-" + ib.ID
 	if ib.Remark == "" {
 		ib.Remark = presetNames[b.Preset]
@@ -1038,7 +1039,9 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		Exit    *string `json:"exit"`
 		Egress  *string `json:"egress"`
 		Enabled *bool   `json:"enabled"`
-		Remark  *string `json:"remark"`
+		// since 0.5.6: YouTube and Google through WARP
+		GoogleWarp *bool   `json:"googleWarp"`
+		Remark     *string `json:"remark"`
 		// CDN inbounds: the link addresses, and a new certificate
 		CDNAddrs *string `json:"cdnAddrs"`
 		Cert     string  `json:"cert"`
@@ -1069,11 +1072,13 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		}
 		defer func() { exit = ib.Exit }()
 		if b.Egress != nil {
-			if *b.Egress == egressV6 {
-				ib.Egress = egressV6
-			} else {
-				ib.Egress = egressWarp
-			}
+			ib.Egress = normEgress(*b.Egress)
+		}
+		if b.GoogleWarp != nil {
+			ib.GoogleWarp = *b.GoogleWarp
+		}
+		if ib.Egress == egressWarpAll {
+			ib.GoogleWarp = false
 		}
 		if b.Exit != nil {
 			if *b.Exit != "" && st.Node(*b.Exit) == nil {
@@ -1499,6 +1504,9 @@ func (a *App) syncExit(nodeID string) error {
 	} else if n != nil && nodeLinkReady(n) && n.APIFP != "" && nodeUsesPaths(st, n) {
 		need := false
 		if n.Agent == nil || versionLess(n.Agent.Version, minPathAgent) || !slices.Contains(n.Agent.Paths, pathV6) {
+			need = true
+		}
+		if nodeHasRoute(st, n) && (n.Agent == nil || versionLess(n.Agent.Version, minRouteAgent) || !slices.Contains(n.Agent.Paths, pathW4)) {
 			need = true
 		}
 		if need {

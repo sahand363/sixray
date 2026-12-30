@@ -28,6 +28,8 @@ const T = {
     redeployPass: 'SSH password (empty = use the installed key)', missingNode: 'node missing', waitingJoin: 'Waiting for the node to run the join command',
     nodeIPv6: 'IPv6', xrayNode: 'Xray', v4on: 'IPv6-only test ON', needSSL: 'needs SSL', joinCmd: 'Join command',
     egress: 'Exit on the node', egWarp: 'IPv6 direct + IPv4 via WARP', egV6: 'IPv6 only (IPv4 sites blocked)', bWarp: 'WARP', bV6: 'IPv6 only',
+    egAll: 'Everything via WARP (IPv4)', bAll: 'All WARP', gWarp: 'YouTube & Google via WARP', bG: 'YouTube→WARP',
+    gWarpHint: 'Fixes "not available in your country" on YouTube: Google often places the node IPv6 in another country.',
     countries: 'Countries (Psiphon)', countriesHint: 'Tick a country to get extra links that exit there ("🇩🇪 DE - inbound name"), for every inbound of this node that exits through WARP. Psiphon runs on the node and reaches its servers through the node WARP: slower than plain WARP, and the first connect can take a few minutes. QUIC (UDP 443) is blocked on these paths so apps use TCP.',
     cfStarting: 'starting', cfConnecting: 'Psiphon connecting…', cfError: 'error', cfOk: 'ok', cfDown: 'down', cfLast: 'Psiphon:', exitIp: 'Exit IP', seenAs: 'seen in', show: 'Show', hide: 'Hide', agentOld: 'agent update available',
     cfSaving: 'Saving… the node sets up each country in the background (watch the Log).'
@@ -58,6 +60,8 @@ const T = {
     redeployPass: 'رمز SSH (خالی = کلید نصب‌شده)', missingNode: 'نود پیدا نشد', waitingJoin: 'منتظر اجرای دستور روی نود',
     nodeIPv6: 'IPv6', xrayNode: 'Xray', v4on: 'تست فقط-IPv6 روشن', needSSL: 'نیاز به SSL', joinCmd: 'دستور اتصال',
     egress: 'خروجی روی نود', egWarp: 'IPv6 مستقیم + IPv4 از WARP', egV6: 'فقط IPv6 (سایت‌های IPv4 بسته)', bWarp: 'WARP', bV6: 'فقط IPv6',
+    egAll: 'همه از WARP (IPv4)', bAll: 'همه WARP', gWarp: 'یوتیوب و گوگل از WARP', bG: 'یوتیوب←WARP',
+    gWarpHint: 'برای خطای «در کشور شما در دسترس نیست» یوتیوب: گوگل گاهی IPv6 نود را مال کشور دیگری می‌داند.',
     countries: 'کشورها (سایفون)', countriesHint: 'با تیک زدن هر کشور، برای هر اینباندِ این نود که از WARP خارج می‌شود لینک‌های اضافه با خروجی همان کشور ساخته می‌شود («🇩🇪 DE - نام اینباند»). سایفون روی نود اجرا می‌شود و از طریق WARP همان نود به سرورهایش وصل می‌شود: از WARP معمولی کندتر است و اولین اتصال ممکن است چند دقیقه طول بکشد. QUIC (UDP 443) در این مسیرها بسته است تا برنامه‌ها از TCP استفاده کنند.',
     cfStarting: 'در حال راه‌اندازی', cfConnecting: 'سایفون در حال اتصال…', cfError: 'خطا', cfOk: 'سالم', cfDown: 'قطع', cfLast: 'سایفون:', exitIp: 'IP خروجی', seenAs: 'کشور', show: 'نمایش', hide: 'بستن', agentOld: 'نسخه جدید ایجنت موجود است',
     cfSaving: 'ذخیره شد… نود هر کشور را در پس‌زمینه راه‌اندازی می‌کند (لاگ را ببینید).'
@@ -725,13 +729,18 @@ Object.assign(T.fa, {
 function exitOptions(sel) {
   return `<option value="">${t('direct')}</option>` + S.nodes.map(n => `<option value="${n.id}" ${n.id === sel ? 'selected' : ''}>${esc(n.name)}${n.state === 'ready' ? '' : ' (' + esc(n.state) + ')'}</option>`).join('');
 }
+function egOptions(v) {
+  v = v || 'warp';
+  return [['warp', 'egWarp'], ['warpall', 'egAll'], ['v6', 'egV6']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t(l)}</option>`).join('');
+}
+
 function renderInbounds() {
   const el = $('#inboundList');
   el.innerHTML = S.inbounds.length ? S.inbounds.map(ib => {
     const missing = ib.exit && !S.nodes.find(n => n.id === ib.exit);
-    const v6 = ib.egress === 'v6';
-    const eg = ib.exit && !missing ? `<span class="pill ${v6 ? 'warn' : ''}">${v6 ? t('bV6') : t('bWarp')}</span>` : '';
-    const egSel = ib.exit && !missing ? `<label style="min-width:170px"><span>${t('egress')}</span><select data-a="egress"><option value="warp" ${v6 ? '' : 'selected'}>${t('egWarp')}</option><option value="v6" ${v6 ? 'selected' : ''}>${t('egV6')}</option></select></label>` : '';
+    const v6 = ib.egress === 'v6', all = ib.egress === 'warpall';
+    const eg = ib.exit && !missing ? `<span class="pill ${v6 ? 'warn' : ''}">${v6 ? t('bV6') : all ? t('bAll') : t('bWarp')}</span>${ib.googleWarp && !all ? `<span class="pill">${t('bG')}</span>` : ''}` : '';
+    const egSel = ib.exit && !missing ? `<label style="min-width:170px"><span>${t('egress')}</span><select data-a="egress">${egOptions(ib.egress)}</select></label>${all ? '' : `<label class="switch" title="${esc(t('gWarpHint'))}"><input type="checkbox" data-a="gwarp" ${ib.googleWarp ? 'checked' : ''}><span>${t('gWarp')}</span></label>`}` : '';
     return `<div class="card" data-id="${ib.id}"><div class="ib-head"><div class="ib-title"><span class="dot ${ib.enabled ? '' : 'gray'}"></span><b>${esc(ib.remark)}</b>
       <span class="pill">${esc(ib.protocol)}</span><span class="pill gray" dir="ltr">${esc(ib.network)} · ${esc(ib.security)}</span><span class="pill gray" dir="ltr">:${ib.port}</span>${ib.direct ? `<span class="pill">${t('ddPill')}</span>` : ib.onNode ? `<span class="pill">${t('cdnPill')}</span>${ib.upPort ? `<span class="pill" dir="ltr">${t('upPill')} :${ib.upPort}</span>` : ''}` : ''}${eg}${missing ? `<span class="pill bad">${t('missingNode')}</span>` : ''}</div>
       <div class="actions"><label class="switch"><input type="checkbox" data-a="en" ${ib.enabled ? 'checked' : ''}><span>${t('enabled')}</span></label>
@@ -748,6 +757,7 @@ function renderInbounds() {
         if (b.dataset.a === 'en') await api('inbounds/' + id, { method: 'PUT', body: { enabled: b.checked } });
         if (b.dataset.a === 'exit') await api('inbounds/' + id, { method: 'PUT', body: { exit: b.value } });
         if (b.dataset.a === 'egress') await api('inbounds/' + id, { method: 'PUT', body: { egress: b.value } });
+        if (b.dataset.a === 'gwarp') await api('inbounds/' + id, { method: 'PUT', body: { googleWarp: b.checked } });
         if (b.dataset.a === 'del') { if (!ask(t('confirmDel'))) return; await api('inbounds/' + id, { method: 'DELETE' }); }
         toast('OK');
       } catch (e) { toast(e.message, 6000); }
@@ -829,7 +839,8 @@ $('#addInboundBtn').onclick = () => {
     <label class="cdn hidden full"><span>${t('cdnCert')}</span><textarea class="ports" name="cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
     <label class="cdn hidden full"><span>${t('cdnKey')}</span><textarea class="ports" name="key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
     <label><span>${t('exit')}</span><select name="exit">${exitOptions(S.nodes.find(n => n.state === 'ready')?.id || '')}</select></label>
-    <label class="egsel"><span>${t('egress')}</span><select name="egress"><option value="warp">${t('egWarp')}</option><option value="v6">${t('egV6')}</option></select></label>
+    <label class="egsel"><span>${t('egress')}</span><select name="egress">${egOptions('warp')}</select></label>
+    <label class="switch full egsel" title="${esc(t('gWarpHint'))}"><input type="checkbox" name="googleWarp"><span>${t('gWarp')}</span></label>
     <label class="switch full"><input type="checkbox" name="addAll" checked><span>${t('addAll')}</span></label>
     <p class="err full" id="ifErr"></p>
     <div class="actions full"><button type="button" class="btn" id="ifx">${t('cancel')}</button><button class="btn primary">${t('create')}</button></div></form>`);
@@ -845,7 +856,7 @@ $('#addInboundBtn').onclick = () => {
     if (onNode && !m.querySelector('[name=exit]').value) { const o = m.querySelector('[name=exit] option:not([value=""])'); if (o) { m.querySelector('[name=exit]').value = o.value; updEg(); } }
   };
   const exitSel = m.querySelector('[name=exit]');
-  function updEg() { m.querySelector('.egsel').classList.toggle('hidden', !exitSel.value); }
+  function updEg() { m.querySelectorAll('.egsel').forEach(e => e.classList.toggle('hidden', !exitSel.value)); }
   exitSel.onchange = updEg; updEg();
   sel.onchange = upd; upd();
   m.querySelector('#ifx').onclick = closeModal;
@@ -855,7 +866,7 @@ $('#addInboundBtn').onclick = () => {
       const cdn = f.get('preset') === 'cdn';
       if (cdn && !f.get('exit')) throw new Error(t('cdnNeedNode'));
       if (f.get('preset') === 'direct' && !f.get('exit')) throw new Error(t('ddNeedNode'));
-      const r = await api('inbounds', { method: 'POST', body: { preset: f.get('preset'), remark: f.get('remark'), port: +f.get('port') || 0, sni: cdn ? f.get('domain') : f.get('sni'), path: f.get('path'), exit: f.get('exit'), egress: f.get('egress') || 'warp', addAll: !!f.get('addAll'), cdnAddrs: cdn ? f.get('addrs') : '', cert: cdn ? f.get('cert') : '', key: cdn ? f.get('key') : '' } });
+      const r = await api('inbounds', { method: 'POST', body: { preset: f.get('preset'), remark: f.get('remark'), port: +f.get('port') || 0, sni: cdn ? f.get('domain') : f.get('sni'), path: f.get('path'), exit: f.get('exit'), egress: f.get('egress') || 'warp', googleWarp: !!f.get('googleWarp') && f.get('egress') !== 'warpall', addAll: !!f.get('addAll'), cdnAddrs: cdn ? f.get('addrs') : '', cert: cdn ? f.get('cert') : '', key: cdn ? f.get('key') : '' } });
       closeModal(); if (r.warning) toast(r.warning, 6000); load();
     } catch (er) { m.querySelector('#ifErr').textContent = er.message; }
   };

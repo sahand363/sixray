@@ -191,7 +191,7 @@ func TestIranConfigV020(t *testing.T) {
 	}
 	// node link config carries the paths
 	lc := linkConfigOf(st.Node("n1"))
-	if len(lc.Paths) != 4 || lc.Paths[0].Name != "v6" || lc.Paths[1].Name != "cf-DE" || !reflect.DeepEqual(lc.Countries, []string{"DE", "FR", "US"}) {
+	if len(lc.Paths) != 7 || lc.Paths[0].Name != "v6" || lc.Paths[1].Name != "cf-DE" || !reflect.DeepEqual(lc.Countries, []string{"DE", "FR", "US"}) {
 		t.Errorf("link config paths: %+v", lc.Paths)
 	}
 	if lc.Paths[1].UUID != nodePathUUID(st.Node("n1"), "cf-DE") {

@@ -127,7 +127,7 @@ func BuildNodeConfig(c *NodeConf) M {
 			if p.UUID == "" || p.UUID == l.UUID || paths[p.Name] {
 				continue
 			}
-			if p.Name != pathV6 && !strings.HasPrefix(p.Name, cfonPrefix) {
+			if !knownPath(p.Name) {
 				continue
 			}
 			paths[p.Name] = true
@@ -216,6 +216,7 @@ func BuildNodeConfig(c *NodeConf) M {
 	ci, cr := cdnNodeParts(cdnIn, rest, cfonOut)
 	inbounds = append(inbounds, ci...)
 	rules = append(rules, cr...)
+	rules = append(rules, pathRules(paths, rest)...)
 	if paths[pathV6] {
 		// IPv6-only path: names with an AAAA record and IPv6 literals go
 		// direct, everything else (IPv4) is refused, no WARP

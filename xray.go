@@ -255,15 +255,20 @@ func BuildIranConfig(st *State) M {
 		}
 	}
 	// which extra egress paths each node needs
-	needV6 := map[string]bool{}
+	needPath := map[string]map[string]bool{}   // node -> path (v6, w4, g, v6g)
 	cfTags := map[string]map[string][]string{} // node -> country -> inbound tags
 	for _, ib := range st.Inbounds {
 		if !ib.Enabled || ib.OnNode || ready[ib.Exit] == nil {
 			continue
 		}
-		if ib.Egress == egressV6 {
-			needV6[ib.Exit] = true
-			continue
+		if p := inboundPath(ib); p != "" {
+			if needPath[ib.Exit] == nil {
+				needPath[ib.Exit] = map[string]bool{}
+			}
+			needPath[ib.Exit][p] = true
+			if ib.Egress == egressV6 {
+				continue // no countries on IPv6 only
+			}
 		}
 		for _, cc := range countriesFor(st, ib) {
 			if cfTags[ib.Exit] == nil {
@@ -277,8 +282,10 @@ func BuildIranConfig(st *State) M {
 			continue
 		}
 		outbounds = append(outbounds, nodeOutbound(n, ""))
-		if needV6[n.ID] {
-			outbounds = append(outbounds, nodeOutbound(n, pathV6))
+		for _, p := range []string{pathV6, pathW4, pathG, pathV6G} {
+			if needPath[n.ID][p] {
+				outbounds = append(outbounds, nodeOutbound(n, p))
+			}
 		}
 		for _, cc := range normCountries(n.Countries) {
 			if len(cfTags[n.ID][cc]) > 0 { // only confirmed countries are in cfTags
@@ -326,8 +333,9 @@ func BuildIranConfig(st *State) M {
 			"sniffing": M{"enabled": true, "destOverride": []string{"http", "tls", "quic"}, "routeOnly": true},
 		})
 		switch {
-		case ib.Exit != "" && ready[ib.Exit] != nil && ib.Egress == egressV6:
-			byExit[nodeOutboundTag(ib.Exit, pathV6)] = append(byExit[nodeOutboundTag(ib.Exit, pathV6)], ib.Tag)
+		case ib.Exit != "" && ready[ib.Exit] != nil && inboundPath(ib) != "":
+			o := nodeOutboundTag(ib.Exit, inboundPath(ib))
+			byExit[o] = append(byExit[o], ib.Tag)
 		case ib.Exit != "" && ready[ib.Exit] != nil:
 			byExit[nodeOutboundTag(ib.Exit, "")] = append(byExit[nodeOutboundTag(ib.Exit, "")], ib.Tag)
 		case ib.Exit != "":

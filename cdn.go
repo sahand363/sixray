@@ -74,6 +74,9 @@ type CDNInbound struct {
 	// keys are in RealityPriv / ShortID / Dest, Security stays TLS
 	UpPort int    `json:"upPort,omitempty"`
 	UpSNI  string `json:"upSNI,omitempty"`
+	// since 0.5.6: YouTube and Google through WARP (Egress may also be
+	// "warpall": everything through WARP)
+	GoogleWarp bool `json:"googleWarp,omitempty"`
 }
 
 type CDNUser struct {
@@ -90,7 +93,7 @@ func cdnInboundsFor(st *State, n *Node) []CDNInbound {
 			continue
 		}
 		ni := CDNInbound{Tag: ib.Tag, Port: ib.Port, Path: ib.Path, SNI: ib.SNI, Cert: ib.NodeCert, Key: ib.NodeKey,
-			Egress: orDefault(ib.Egress, egressWarp), Users: []CDNUser{}}
+			Egress: normEgress(ib.Egress), GoogleWarp: ib.GoogleWarp, Users: []CDNUser{}}
 		if ib.Direct {
 			ni.Security, ni.RealityPriv, ni.ShortID, ni.Dest = "reality", ib.RealityPriv, ib.ShortID, ib.Dest
 			ni.Cert, ni.Key = "", ""
@@ -301,11 +304,18 @@ func cdnNodeParts(list []CDNInbound, rest string, cfonOut map[string]string) (in
 		} else {
 			inbounds = append(inbounds, in)
 		}
-		if ib.Egress == egressV6 {
+		if ib.GoogleWarp && ib.Egress != egressWarpAll && rest != "block" {
+			rules = append(rules, M{"type": "field", "inboundTag": []string{tag}, "domain": googleDomains, "outboundTag": rest})
+		}
+		switch ib.Egress {
+		case egressWarpAll:
+			rules = append(rules, M{"type": "field", "inboundTag": []string{tag}, "outboundTag": rest})
+			continue
+		case egressV6:
 			rules = append(rules,
 				M{"type": "field", "inboundTag": []string{tag}, "ip": []string{"::/0"}, "outboundTag": "direct"},
 				M{"type": "field", "inboundTag": []string{tag}, "outboundTag": "block"})
-		} else {
+		default:
 			rules = append(rules,
 				M{"type": "field", "inboundTag": []string{tag}, "ip": []string{"::/0"}, "outboundTag": "direct"},
 				M{"type": "field", "inboundTag": []string{tag}, "network": "tcp,udp", "outboundTag": rest})

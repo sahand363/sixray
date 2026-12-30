@@ -389,6 +389,9 @@ func linkConfigOf(n *Node) LinkConfig {
 	for _, cc := range l.Countries {
 		l.Paths = append(l.Paths, LinkPath{Name: cfonPrefix + cc, UUID: nodePathUUID(n, cfonPrefix+cc)})
 	}
+	for _, p := range []string{pathW4, pathG, pathV6G} { // since 0.5.6
+		l.Paths = append(l.Paths, LinkPath{Name: p, UUID: nodePathUUID(n, p)})
+	}
 	return l
 }
 
@@ -421,7 +424,7 @@ func nodeUsesPaths(st *State, n *Node) bool {
 		return true
 	}
 	for _, ib := range st.Inbounds {
-		if ib.Exit == n.ID && ib.Egress == egressV6 {
+		if ib.Exit == n.ID && (ib.Egress == egressV6 || ib.Egress == egressWarpAll || ib.GoogleWarp) {
 			return true
 		}
 	}
@@ -467,6 +470,9 @@ func (a *App) pushNode(id string) error {
 		}
 		if nodeHasHybrid(st, n) {
 			need = minHybridAgent
+		}
+		if nodeHasRoute(st, n) {
+			need = minRouteAgent
 		}
 		if versionLess(s.Version, need) {
 			a.nodeLog(id, "Agent v%s is older than %s: sending agent v%s first ...", s.Version, need, version)

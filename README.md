@@ -6,6 +6,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.7
+- New exit choice on the node: "Everything via WARP (IPv4)". Every site, also the ones with IPv6, leaves through WARP.
+- New tick on each inbound: "YouTube & Google via WARP". Fixes YouTube saying "not available in your country" when Google places the node IPv6 in another country; other sites stay as before.
+- Works for normal and CDN inbounds. Needs agent 0.5.7 (updated automatically).
+
 ## What's new in v0.5.6
 - Psiphon country links of a CDN inbound with "Upload through this server" also come in an ⬆IR version (upload through the Iran server, download through Cloudflare). Panel only; the node needs nothing new.
 
@@ -101,6 +106,11 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.7**
+- گزینه تازه برای خروجی روی نود: «همه از WARP (IPv4)». همه سایت‌ها، حتی آن‌هایی که IPv6 دارند، از WARP بیرون می‌روند.
+- تیک تازه روی هر اینباند: «یوتیوب و گوگل از WARP». برای خطای «در کشور شما در دسترس نیست» یوتیوب؛ بقیه سایت‌ها مثل قبل می‌مانند.
+- برای اینباند معمولی و CDN کار می‌کند. نود به agent نسخه 0.5.7 نیاز دارد (خودکار به‌روز می‌شود).
 
 **تغییرات v0.5.6**
 - لینک کشورهای Psiphon در اینباند CDN که «آپلود از همین سرور» دارد، نسخه ⬆IR هم دارند (آپلود از سرور ایران، دانلود از Cloudflare). فقط پنل عوض شده و نود چیز تازه‌ای نمی‌خواهد.
