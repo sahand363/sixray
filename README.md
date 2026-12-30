@@ -6,6 +6,9 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.8
+- Fix: "Update agent" on a node could fail with `rename .tmp : no such file or directory` (the running agent could not find its own file). The agent now falls back to `/usr/local/bin/sixray`. A node that already shows this error needs one `systemctl restart sixray-node` (or Redeploy) first.
+
 ## What's new in v0.5.7
 - New exit choice on the node: "Everything via WARP (IPv4)". Every site, also the ones with IPv6, leaves through WARP.
 - New tick on each inbound: "YouTube & Google via WARP". Fixes YouTube saying "not available in your country" when Google places the node IPv6 in another country; other sites stay as before.
@@ -106,6 +109,9 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.8**
+- رفع خطا: «به‌روزرسانی ایجنت» گاهی با خطای `rename .tmp : no such file or directory` شکست می‌خورد (ایجنت فایل خودش را پیدا نمی‌کرد). حالا از مسیر `/usr/local/bin/sixray` استفاده می‌کند. نودی که الان این خطا را دارد یک بار `systemctl restart sixray-node` (یا نصب مجدد) لازم دارد.
 
 **تغییرات v0.5.7**
 - گزینه تازه برای خروجی روی نود: «همه از WARP (IPv4)». همه سایت‌ها، حتی آن‌هایی که IPv6 دارند، از WARP بیرون می‌روند.

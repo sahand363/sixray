@@ -614,8 +614,7 @@ func (a *nodeAgent) routes() http.Handler {
 			jsonErr(w, 400, "checksum mismatch")
 			return
 		}
-		exe, _ := os.Executable()
-		exe, _ = filepath.EvalSymlinks(exe)
+		exe := selfPath()
 		if err := writeAtomic(exe, b, 0o755); err != nil {
 			jsonErr(w, 500, err.Error())
 			return
@@ -627,11 +626,33 @@ func (a *nodeAgent) routes() http.Handler {
 		writeJSON(w, map[string]string{"ok": "removing"})
 		go func() {
 			time.Sleep(time.Second)
-			exe, _ := os.Executable()
-			_, _ = run(time.Minute, "systemd-run", "--unit=sixray-node-remove", exe, "node", "uninstall", "--yes")
+			_, _ = run(time.Minute, "systemd-run", "--unit=sixray-node-remove", selfPath(), "node", "uninstall", "--yes")
 		}()
 	}))
 	return mux
+}
+
+// selfPath is the file of the running sixray. When the running file was
+// replaced or removed, Linux gives no usable path (agent update failed
+// with "rename .tmp : no such file or directory"); then the standard
+// install path is used, which is where the node service starts from.
+func selfPath() string {
+	const std = "/usr/local/bin/sixray"
+	exe, err := os.Executable()
+	if err != nil || exe == "" {
+		return std
+	}
+	if p, err := filepath.EvalSymlinks(exe); err == nil && p != "" {
+		return p
+	}
+	exe = strings.TrimSuffix(exe, " (deleted)")
+	if exe == "" || !filepath.IsAbs(exe) {
+		return std
+	}
+	if _, err := os.Stat(filepath.Dir(exe)); err != nil {
+		return std
+	}
+	return exe
 }
 
 func nodeServe() {

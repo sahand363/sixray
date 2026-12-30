@@ -67,3 +67,9 @@ func TestRouteChoices(t *testing.T) {
 		t.Error("helpers")
 	}
 }
+
+func TestSelfPath(t *testing.T) {
+	if p := selfPath(); p == "" || !strings.HasPrefix(p, "/") {
+		t.Fatalf("selfPath %q", p)
+	}
+}
