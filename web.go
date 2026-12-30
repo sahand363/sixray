@@ -35,6 +35,7 @@ type App struct {
 	cfg   PanelConfig
 	store *Store
 	tls   bool
+	ib    *ibStore // clean IP bank (since 0.5.9)
 
 	sessMu   sync.Mutex
 	sessions map[string]time.Time
@@ -73,7 +74,7 @@ func NewApp(dir string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{usage: openUsageLog(dir), dir: dir, cfg: LoadPanelConfig(dir), store: st, sessions: map[string]time.Time{}, fails: map[string][]time.Time{}}, nil
+	return &App{usage: openUsageLog(dir), dir: dir, cfg: LoadPanelConfig(dir), store: st, ib: &ibStore{dir: dir}, sessions: map[string]time.Time{}, fails: map[string][]time.Time{}}, nil
 }
 
 // ---------- apply ----------
@@ -365,6 +366,8 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST "+p+"api/sub/reset", a.api(a.handleAllSubReset))
 	mux.HandleFunc("GET "+p+"api/smnode", a.api(a.handleSMNodeGet))
 	mux.HandleFunc("POST "+p+"api/smnode", a.api(a.handleSMNodeSet))
+
+	a.ibRoutes(mux, p)
 
 	mux.HandleFunc("GET "+p+"sub/{token}", a.handleSub)
 	mux.HandleFunc("GET "+p+"dl/{token}/{file}", a.handleMirror)

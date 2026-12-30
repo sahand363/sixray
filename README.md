@@ -6,6 +6,12 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.9
+- New page **Clean IPs**: a bank of Cloudflare IPs that work from inside Iran, per operator (MCI, Irancell, TCI, … read from the sender's address with a built-in list) and port, ranked by the median speed and ping of recent tests. Tick to use, 📌 to pin on top, approve, note, delete.
+- Contributor tokens: one line per person (`sixray-ib://…`) to paste in SixSpeed. It can only send test results, on its own address outside the panel path; revocable, with uploads per day, IPs per upload and a trust level (new = their new IPs wait until someone else confirms them).
+- Guards: uploads not from an Iranian network (VPN) are refused; a run where most random IPs pass is marked suspicious; a run on a weak line does not move scores; an IP is switched off by itself only after failing to connect in 3 runs on 2 days; pinned IPs never are.
+- "Paste results": SixSpeed `results.txt` / `found-ips.txt` or a plain IP list. Stored in `/etc/sixray/ipbank.json`.
+
 ## What's new in v0.5.8
 - Fix: "Update agent" on a node could fail with `rename .tmp : no such file or directory` (the running agent could not find its own file). The agent now falls back to `/usr/local/bin/sixray`. A node that already shows this error needs one `systemctl restart sixray-node` (or Redeploy) first.
 
@@ -109,6 +115,12 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.9**
+- صفحه تازه **آی‌پی تمیز**: بانک آی‌پی‌های کلادفلر که از داخل ایران کار می‌کنند، برای هر اپراتور (همراه اول، ایرانسل، مخابرات و… که از آدرس فرستنده تشخیص داده می‌شود) و هر پورت، به ترتیب میانه سرعت و پینگ تست‌های اخیر. تیک استفاده، 📌 سنجاق، تأیید، یادداشت و حذف.
+- توکن مشارکت: برای هر نفر یک خط (`sixray-ib://…`) که در SixSpeed چسبانده می‌شود. فقط می‌تواند نتیجه تست بفرستد، از آدرسی جدا از مسیر پنل؛ قابل باطل کردن، با سقف ارسال روزانه، سقف آی‌پی در هر ارسال و سطح اعتماد (تازه‌وارد = آی‌پی جدیدش تا تأیید نفر دیگر منتظر می‌ماند).
+- محافظ‌ها: ارسال از شبکه غیرایرانی (VPN) رد می‌شود؛ تستی که بیشتر آی‌پی‌های تصادفی در آن سالم درآیند مشکوک علامت می‌خورد؛ تست با اینترنت ضعیف امتیازها را تکان نمی‌دهد؛ آی‌پی فقط بعد از ۳ تست ناموفق در ۲ روز خودکار خاموش می‌شود؛ آی‌پی سنجاق‌شده هرگز.
+- «چسباندن نتیجه»: فایل `results.txt` یا `found-ips.txt` برنامه SixSpeed یا فهرست ساده آی‌پی. ذخیره در `/etc/sixray/ipbank.json`.
 
 **تغییرات v0.5.8**
 - رفع خطا: «به‌روزرسانی ایجنت» گاهی با خطای `rename .tmp : no such file or directory` شکست می‌خورد (ایجنت فایل خودش را پیدا نمی‌کرد). حالا از مسیر `/usr/local/bin/sixray` استفاده می‌کند. نودی که الان این خطا را دارد یک بار `systemctl restart sixray-node` (یا نصب مجدد) لازم دارد.

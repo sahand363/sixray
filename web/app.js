@@ -188,7 +188,7 @@ $('#loginForm').onsubmit = async e => {
 $('#logoutBtn').onclick = async () => { await api('logout', { method: 'POST' }).catch(() => {}); showLogin(); };
 
 // ---------- state + navigation (the open page lives in the address: #nodes) ----------
-const views = ['dash', 'inbounds', 'clients', 'nodes'];
+const views = ['dash', 'inbounds', 'clients', 'nodes', 'ipbank'];
 let S = { status: null, nodes: [], inbounds: [], clients: [] }, view = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dash';
 function goView(v) {
   view = views.includes(v) ? v : 'dash';
@@ -215,6 +215,7 @@ function render() {
   if (view === 'dash' && !usage.loaded && !$('#app').classList.contains('hidden')) { usage.loaded = true; loadUsage().catch(() => (usage.loaded = false)); }
   if (!S.status) return;
   renderDash(); renderNodes(); renderInbounds(); renderClients();
+  if (view === 'ipbank' && typeof ibOnShow === 'function') ibOnShow();
   if (SM) renderSM();
 }
 

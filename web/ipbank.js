@@ -1,0 +1,149 @@
+'use strict';
+// Clean IP bank page (since 0.5.9). Uses app.js helpers (t, T, api, esc, modal, toast, copy, ago).
+
+Object.assign(T.en, {
+  ipbank: 'Clean IPs', ibHint: 'Cloudflare IPs that work well from inside Iran, per operator and port, best first. They come from SixSpeed runs of people you gave a token, or you paste them here. A run behind a VPN is refused; a run on a weak line does not move the scores; an IP is switched off by itself only after it fails to connect in 3 runs on 2 different days (a pinned IP never is).',
+  ibAll: 'All operators', ibAllPorts: 'All ports', ibImport: 'Paste results', ibTokens: 'Tokens', ibNewToken: 'New token', ibRuns: 'Recent runs',
+  ibIP: 'IP', ibPort: 'Port', ibSpeed: 'Speed', ibPing: 'Ping', ibScore: 'Score', ibTests: 'Tests', ibLast: 'Last worked', ibBy: 'From',
+  ibUse: 'Use', ibPin: 'Pin', ibApprove: 'Approve', ibRevive: 'Turn back on', ibEmpty: 'No IPs yet. Paste SixSpeed results or give someone a token.',
+  stOk: 'ok', stOff: 'off', stPending: 'waiting for confirmation', stAuto: 'stopped working',
+  ibOp: 'Operator', ibDefPort: 'Port for lines without one', ibText: 'SixSpeed results.txt / found-ips.txt, or one IP per line (ip or ip:port)',
+  ibTokName: 'Name (e.g. Ali – Irancell)', ibTrust: 'Trust', trTrusted: 'Trusted: results count at once', trNew: 'New: new IPs wait until someone else confirms them',
+  ibDaily: 'Uploads per day', ibMax: 'IPs per upload', ibRetest: 'May read the bank\'s best IPs to test them again', ibRevoke: 'Revoke', ibUnrevoke: 'Allow again', ibNewKey: 'New key',
+  ibTokHint: 'Give this line to the person. They paste it once in SixSpeed. It can only send test results; it cannot open the panel.',
+  ibUploads: 'uploads', ibUseful: 'useful', ibRevoked: 'revoked', ibNoTok: 'No tokens yet.', ibNoRuns: 'No runs yet.',
+  ibWeak: 'weak line', ibSusp: 'suspicious (VPN?)', ibAdded: 'new', ibNewPath: 'New upload address', ibNewPathQ: 'Every token stops working until you hand it out again. Continue?',
+  ibDelSel: 'Delete', ibNote: 'Note', ibPanel: 'panel', ibUrl: 'Upload address'
+});
+Object.assign(T.fa, {
+  ipbank: 'آی‌پی تمیز', ibHint: 'آی‌پی‌های کلادفلری که از داخل ایران خوب کار می‌کنند، برای هر اپراتور و پورت، بهترین در بالا. از تست‌های SixSpeed کسانی که به آن‌ها توکن داده‌اید می‌آیند، یا خودتان اینجا می‌چسبانید. تست پشت VPN قبول نمی‌شود؛ تست با اینترنت ضعیف امتیازها را جابه‌جا نمی‌کند؛ آی‌پی فقط وقتی خودکار خاموش می‌شود که در ۳ تست در ۲ روز مختلف اصلاً وصل نشود (آی‌پی سنجاق‌شده هیچ‌وقت).',
+  ibAll: 'همه اپراتورها', ibAllPorts: 'همه پورت‌ها', ibImport: 'چسباندن نتیجه', ibTokens: 'توکن‌ها', ibNewToken: 'توکن جدید', ibRuns: 'تست‌های اخیر',
+  ibIP: 'آی‌پی', ibPort: 'پورت', ibSpeed: 'سرعت', ibPing: 'پینگ', ibScore: 'امتیاز', ibTests: 'تست', ibLast: 'آخرین بار سالم', ibBy: 'از طرف',
+  ibUse: 'استفاده', ibPin: 'سنجاق', ibApprove: 'تأیید', ibRevive: 'روشن کردن دوباره', ibEmpty: 'هنوز آی‌پی نیست. نتیجه‌ی SixSpeed را بچسبانید یا به کسی توکن بدهید.',
+  stOk: 'سالم', stOff: 'خاموش', stPending: 'منتظر تأیید', stAuto: 'از کار افتاده',
+  ibOp: 'اپراتور', ibDefPort: 'پورت برای خط‌های بدون پورت', ibText: 'فایل results.txt یا found-ips.txt برنامه SixSpeed، یا هر خط یک آی‌پی (ip یا ip:port)',
+  ibTokName: 'نام (مثلاً علی – ایرانسل)', ibTrust: 'اعتماد', trTrusted: 'مورد اعتماد: نتیجه فوراً حساب می‌شود', trNew: 'تازه‌وارد: آی‌پی جدید تا تأیید یک نفر دیگر منتظر می‌ماند',
+  ibDaily: 'ارسال در روز', ibMax: 'آی‌پی در هر ارسال', ibRetest: 'اجازه دیدن بهترین آی‌پی‌های بانک برای تست دوباره', ibRevoke: 'باطل کردن', ibUnrevoke: 'اجازه دوباره', ibNewKey: 'کلید جدید',
+  ibTokHint: 'این خط را به آن شخص بدهید تا یک بار در SixSpeed بچسباند. فقط می‌تواند نتیجه تست بفرستد و به پنل دسترسی ندارد.',
+  ibUploads: 'ارسال', ibUseful: 'مفید', ibRevoked: 'باطل شده', ibNoTok: 'هنوز توکنی نیست.', ibNoRuns: 'هنوز تستی نرسیده.',
+  ibWeak: 'اینترنت ضعیف', ibSusp: 'مشکوک (VPN؟)', ibAdded: 'جدید', ibNewPath: 'آدرس آپلود جدید', ibNewPathQ: 'همه توکن‌ها تا وقتی دوباره بدهید کار نمی‌کنند. ادامه؟',
+  ibDelSel: 'حذف', ibNote: 'یادداشت', ibPanel: 'پنل', ibUrl: 'آدرس آپلود'
+});
+
+const OPFA = { mci: 'همراه اول', irancell: 'ایرانسل', tci: 'مخابرات', rightel: 'رایتل', shatel: 'شاتل', asiatech: 'آسیاتک', respina: 'رسپینا', mobinnet: 'مبین‌نت', afranet: 'افرانت', parsonline: 'پارس‌آنلاین', hiweb: 'های‌وب', other: 'سایر شبکه‌های ایران' };
+let IB = null, ibAt = 0, ibLang = '', ibOpSel = '', ibPortSel = 0, ibShowTok = new Set();
+const opName = k => lang === 'fa' ? (OPFA[k] || k) : ((IB && IB.ops.find(o => o.key === k) || {}).name || k);
+const stTxt = s => ({ ok: t('stOk'), off: t('stOff'), pending: t('stPending'), 'auto-off': t('stAuto') }[s] || s);
+const stCls = s => ({ ok: 'ok', off: 'gray', pending: 'warn', 'auto-off': 'bad' }[s] || 'gray');
+
+// called on every render of the page: data again after 60 s, drawn again only when it changed
+function ibOnShow() {
+  if (!IB || Date.now() - ibAt > 60000) { ibAt = Date.now(); loadIB(); }
+  else if (ibLang !== lang || !$('#ibBody').children.length) renderIB();
+}
+async function loadIB() {
+  try { IB = await api('ipbank'); ibAt = Date.now(); renderIB(); } catch (e) { if (e.message !== 'login') toast(e.message); }
+}
+async function ibDo(path, method, body) {
+  try { IB = await api(path, { method, body }); renderIB(); return true; } catch (e) { toast(e.message, 6000); return false; }
+}
+
+function renderIB() {
+  const el = $('#ibBody');
+  if (!el) return;
+  if (!IB) { el.innerHTML = '<div class="card empty">…</div>'; return; }
+  ibLang = lang;
+  const counts = {}; IB.entries.forEach(e => { counts[e.op] = (counts[e.op] || 0) + 1; });
+  const ports = [...new Set(IB.entries.map(e => e.port))].sort((a, b) => a - b);
+  const list = IB.entries.filter(e => (!ibOpSel || e.op === ibOpSel) && (!ibPortSel || e.port === ibPortSel));
+  const opBtns = [['', t('ibAll') + ' (' + IB.entries.length + ')'], ...IB.ops.filter(o => counts[o.key]).map(o => [o.key, opName(o.key) + ' (' + counts[o.key] + ')'])]
+    .map(([k, l]) => `<button class="btn small${ibOpSel === k ? ' primary' : ''}" data-op="${k}">${esc(l)}</button>`).join(' ');
+  const portSel = `<select id="ibPort"><option value="0">${t('ibAllPorts')}</option>${ports.map(p => `<option value="${p}"${p === ibPortSel ? ' selected' : ''}>${p}</option>`).join('')}</select>`;
+  const rows = list.map((e, i) => `<tr data-k="${esc(e.key)}">
+    <td><input type="checkbox" data-sel></td>
+    <td class="mono">${i + 1}. ${esc(e.ip)}${e.note ? `<div class="muted small">${esc(e.note)}</div>` : ''}</td>
+    <td>${e.port}</td><td>${esc(opName(e.op))}</td>
+    <td>${e.mbps ? e.mbps.toFixed(1) + ' Mbps' : '—'}</td><td>${e.pingMs ? Math.round(e.pingMs) + ' ms' : '—'}</td>
+    <td>${e.score.toFixed(0)}</td><td>${e.runs}${e.fails ? ` <span class="pill bad">✕${e.fails}</span>` : ''}</td>
+    <td>${e.lastOk ? ago(e.lastOk) : '—'}</td><td>${esc(e.byName === 'panel' ? t('ibPanel') : e.byName || '—')}</td>
+    <td><span class="pill ${stCls(e.status)}">${esc(stTxt(e.status))}</span></td>
+    <td><label class="selall"><input type="checkbox" data-f="enabled"${e.enabled ? ' checked' : ''}>${t('ibUse')}</label></td>
+    <td><label class="selall"><input type="checkbox" data-f="pinned"${e.pinned ? ' checked' : ''}>📌</label></td>
+    <td class="nowrap">${e.pending ? `<button class="btn small" data-x="approve">${t('ibApprove')}</button>` : ''}${e.autoOff && !e.pinned ? `<button class="btn small" data-x="revive">${t('ibRevive')}</button>` : ''}<button class="btn small ghost" data-x="note">✎</button></td>
+  </tr>`).join('');
+  const toks = IB.contribs.length ? IB.contribs.map(c => `<div class="ibtok" data-c="${esc(c.id)}">
+      <div class="row-between"><b>${esc(c.name)}</b><span>${c.revoked ? `<span class="pill bad">${t('ibRevoked')}</span>` : `<span class="pill ${c.trust === 'trusted' ? 'ok' : 'warn'}">${c.trust === 'trusted' ? t('trTrusted').split(':')[0] : t('trNew').split(':')[0]}</span>`}
+      <span class="muted small">${c.uploads} ${t('ibUploads')} · ${c.useful} ${t('ibUseful')}${c.lastUse ? ' · ' + ago(c.lastUse) + (c.lastOp ? ' · ' + esc(opName(c.lastOp)) : '') : ''}</span></span></div>
+      ${ibShowTok.has(c.id) ? `<div class="copy"><input readonly value="${esc(c.token)}"><button class="btn small" data-t2="copy">${t('copy')}</button></div><p class="muted small">${t('ibTokHint')}</p>` : ''}
+      <div class="actions"><button class="btn small" data-t2="show">${ibShowTok.has(c.id) ? t('hide') : t('show')}</button><button class="btn small" data-t2="edit">${t('edit')}</button>
+      <button class="btn small" data-t2="revoke">${c.revoked ? t('ibUnrevoke') : t('ibRevoke')}</button><button class="btn small" data-t2="newkey">${t('ibNewKey')}</button><button class="btn small danger" data-t2="del">${t('del')}</button></div>
+    </div>`).join('') : `<p class="muted">${t('ibNoTok')}</p>`;
+  const runs = IB.sessions.length ? IB.sessions.map(s => `<div class="ibrun"><span>${ago(s.at)}</span> · <b>${esc(IB.names[s.by] === 'panel' ? t('ibPanel') : IB.names[s.by] || s.by)}</b> · ${esc(opName(s.op))} · ${s.count} ${t('ibTests')}${s.added ? ' · ' + s.added + ' ' + t('ibAdded') : ''}${s.scanned ? ' · ' + s.passed + '/' + s.scanned : ''}${s.weak ? ` <span class="pill warn">${t('ibWeak')}</span>` : ''}${s.susp ? ` <span class="pill bad">${t('ibSusp')}</span>` : ''}</div>`).join('') : `<p class="muted">${t('ibNoRuns')}</p>`;
+  el.innerHTML = `<div class="card"><div class="inrow ibops">${opBtns} ${portSel}</div>
+      ${list.length ? `<div class="ibscroll"><table class="ibt"><thead><tr><th><input type="checkbox" id="ibAllSel"></th><th>${t('ibIP')}</th><th>${t('ibPort')}</th><th>${t('ibOp')}</th><th>${t('ibSpeed')}</th><th>${t('ibPing')}</th><th>${t('ibScore')}</th><th>${t('ibTests')}</th><th>${t('ibLast')}</th><th>${t('ibBy')}</th><th>${t('state')}</th><th></th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="actions"><button class="btn small danger" id="ibDel">${t('ibDelSel')}</button></div>` : `<p class="muted">${t('ibEmpty')}</p>`}</div>
+    <div class="card"><div class="row-between"><h3>${t('ibTokens')}</h3><span class="inrow"><button class="btn small" id="ibNewPath">${t('ibNewPath')}</button><button class="btn small primary" id="ibNewTok">${t('ibNewToken')}</button></span></div>
+      <p class="muted small">${t('ibUrl')}: <span class="mono">${esc(IB.uploadUrl)}</span></p>${toks}</div>
+    <div class="card"><h3>${t('ibRuns')}</h3>${runs}</div>`;
+
+  el.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { ibOpSel = b.dataset.op; renderIB(); });
+  $('#ibPort').onchange = e => { ibPortSel = +e.target.value; renderIB(); };
+  const all = $('#ibAllSel'); if (all) all.onchange = () => el.querySelectorAll('[data-sel]').forEach(x => x.checked = all.checked);
+  const del = $('#ibDel'); if (del) del.onclick = () => {
+    const keys = [...el.querySelectorAll('[data-sel]:checked')].map(x => x.closest('tr').dataset.k);
+    if (keys.length && ask(t('confirmDel'))) ibDo('ipbank/entries/delete', 'POST', { keys });
+  };
+  el.querySelectorAll('tr[data-k] [data-f]').forEach(x => x.onchange = () => ibDo('ipbank/entries', 'PUT', { keys: [x.closest('tr').dataset.k], [x.dataset.f]: x.checked }));
+  el.querySelectorAll('tr[data-k] [data-x]').forEach(x => x.onclick = () => {
+    const k = x.closest('tr').dataset.k, e = IB.entries.find(y => y.key === k);
+    if (x.dataset.x === 'approve') ibDo('ipbank/entries', 'PUT', { keys: [k], approve: true });
+    if (x.dataset.x === 'revive') ibDo('ipbank/entries', 'PUT', { keys: [k], revive: true });
+    if (x.dataset.x === 'note') { const n = prompt(t('ibNote'), e.note || ''); if (n !== null) ibDo('ipbank/entries', 'PUT', { keys: [k], note: n }); }
+  });
+  $('#ibNewTok').onclick = () => tokenForm(null);
+  $('#ibNewPath').onclick = () => { if (ask(t('ibNewPathQ'))) ibDo('ipbank/newpath', 'POST', {}); };
+  el.querySelectorAll('.ibtok [data-t2]').forEach(b => b.onclick = async () => {
+    const id = b.closest('[data-c]').dataset.c, c = IB.contribs.find(x => x.id === id), a = b.dataset.t2;
+    if (a === 'copy') return copy(c.token);
+    if (a === 'show') { ibShowTok.has(id) ? ibShowTok.delete(id) : ibShowTok.add(id); return renderIB(); }
+    if (a === 'edit') return tokenForm(c);
+    if (a === 'revoke') return ibDo('ipbank/contribs/' + id, 'PUT', { revoked: !c.revoked });
+    if (a === 'newkey') { if (ask(t('ibNewKey') + '?')) { await ibDo('ipbank/contribs/' + id, 'PUT', { newKey: true }); ibShowTok.add(id); renderIB(); } return; }
+    if (a === 'del' && ask(t('confirmDel'))) ibDo('ipbank/contribs/' + id, 'DELETE');
+  });
+}
+
+function tokenForm(c) {
+  const m = modal(`<h3>${c ? t('edit') : t('ibNewToken')}</h3><form id="tokF" class="form">
+    <label><span>${t('ibTokName')}</span><input name="name" maxlength="40" required value="${esc(c ? c.name : '')}"></label>
+    <label><span>${t('ibTrust')}</span><select name="trust"><option value="new">${t('trNew')}</option><option value="trusted"${c && c.trust === 'trusted' ? ' selected' : ''}>${t('trTrusted')}</option></select></label>
+    <label><span>${t('ibDaily')}</span><input name="daily" type="number" min="1" max="500" value="${c ? c.dailyLimit : 20}"></label>
+    <label><span>${t('ibMax')}</span><input name="max" type="number" min="1" max="200" value="${c ? c.maxIps : 30}"></label>
+    <label class="pitem"><input type="checkbox" name="retest"${c && c.canRetest ? ' checked' : ''}><span>${t('ibRetest')}</span></label>
+    <div class="actions"><button type="button" class="btn" id="tokX">${t('cancel')}</button><button class="btn primary">${c ? t('save') : t('create')}</button></div></form>`);
+  m.querySelector('#tokX').onclick = closeModal;
+  m.querySelector('#tokF').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    const body = { name: f.get('name'), trust: f.get('trust'), dailyLimit: +f.get('daily'), maxIps: +f.get('max'), canRetest: !!f.get('retest') };
+    const before = new Set(IB.contribs.map(x => x.id));
+    if (await ibDo(c ? 'ipbank/contribs/' + c.id : 'ipbank/contribs', c ? 'PUT' : 'POST', body)) {
+      closeModal();
+      if (!c) { const n = IB.contribs.find(x => !before.has(x.id)); if (n) { ibShowTok.add(n.id); renderIB(); } }
+    }
+  };
+}
+
+function importForm() {
+  const ops = (IB ? IB.ops : []).map(o => `<option value="${o.key}">${esc(opName(o.key))}</option>`).join('');
+  const m = modal(`<h3>${t('ibImport')}</h3><form id="impF" class="form">
+    <label><span>${t('ibOp')}</span><select name="op">${ops}</select></label>
+    <label><span>${t('ibDefPort')}</span><input name="port" type="number" min="1" max="65535" value="443"></label>
+    <label><span>${t('ibText')}</span><textarea name="text" rows="8" class="mono" required></textarea></label>
+    <div class="actions"><button type="button" class="btn" id="impX">${t('cancel')}</button><button class="btn primary">${t('save')}</button></div></form>`);
+  m.querySelector('#impX').onclick = closeModal;
+  m.querySelector('#impF').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    if (await ibDo('ipbank/import', 'POST', { op: f.get('op'), port: +f.get('port') || 443, text: f.get('text') })) closeModal();
+  };
+}
+{ const b = document.getElementById('ibImportBtn'); if (b) b.onclick = importForm; }

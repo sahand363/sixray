@@ -570,3 +570,14 @@ h2 .hq .qm::after,h3 .hq .qm::after{font-size:.8rem}
 .cfgh{font-size:.82rem;font-weight:600;padding:.45rem 0 .1rem}
 .cfmine{padding-top:.2rem}
 .clients>.cfold:first-child{border-top:0}
+/* clean IP bank (0.5.9) */
+.ibops{flex-wrap:wrap;gap:.35rem;margin-bottom:.6rem}
+.ibscroll{overflow-x:auto}
+.ibt{width:100%;border-collapse:collapse;font-size:.86rem}
+.ibt th,.ibt td{padding:.4rem .5rem;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap;vertical-align:middle}
+.ibt th{color:var(--muted);font-weight:600;font-size:.78rem}
+.ibt .btn{margin-inline-end:.25rem}
+.ibtok{border-top:1px solid var(--line);padding:.6rem 0}
+.ibtok .actions{justify-content:flex-start;flex-wrap:wrap;gap:.35rem;margin-top:.4rem}
+.ibrun{font-size:.85rem;padding:.25rem 0;border-bottom:1px dashed var(--line)}
+.nowrap{white-space:nowrap}

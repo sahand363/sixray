@@ -18,7 +18,7 @@ import (
 	"golang.org/x/term"
 )
 
-var version = "0.5.8"
+var version = "0.5.9"
 
 func dataDir() string {
 	if d := os.Getenv("SIXRAY_DIR"); d != "" {

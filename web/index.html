@@ -29,6 +29,7 @@
       <button data-view="inbounds" data-t="inbounds"></button>
       <button data-view="clients" data-t="clients"></button>
       <button data-view="nodes" data-t="nodes"></button>
+      <button data-view="ipbank" data-t="ipbank"></button>
     </nav>
     <div class="top-actions">
       <span class="thwrap"><button id="themeBtn" class="btn ghost small" type="button" title="Theme" aria-haspopup="true">◐</button><div id="thPop" class="thpop hidden"></div></span>
@@ -157,12 +158,22 @@
       <p data-hint="nodesHint"></p>
       <div id="nodeList" class="stack"></div>
     </section>
+
+    <section id="view-ipbank" class="view hidden">
+      <div class="row-between head">
+        <h2><span data-t="ipbank"></span></h2>
+        <div class="actions"><button id="ibImportBtn" class="btn primary" data-t="ibImport"></button></div>
+      </div>
+      <p data-hint="ibHint"></p>
+      <div id="ibBody" class="stack"></div>
+    </section>
   </main>
 </div>
 
 <div id="modal" class="modal hidden"><div id="modalCard" class="card modal-card"></div></div>
 <div id="toast" class="toast hidden"></div>
 <script src="langpick.js?v=0.3.0"></script>
-<script src="app.js?v=0.3.0"></script>
+<script src="app.js?v=0.5.9"></script>
+<script src="ipbank.js?v=0.5.9"></script>
 </body>
 </html>
