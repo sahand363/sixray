@@ -6,6 +6,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.10
+- The clean IP bank keeps the **client settings** SixSpeed (0.6.1+) tested each IP with: fingerprint, XHTTP mode, ALPN, xmux, fragment, and the link (transport + domain) they are for. Each IP shows the settings of its newest good test.
+- New card **Best client settings per operator**: what most of each operator's top 10 usable IPs worked with, with how many agree. **Apply to inbound** puts them in the inbound's client settings in one click (only the links change). Fragment is shown but cannot go in a link. Pending, switched-off and suspicious (VPN-like) results do not count.
+- `GET /ib/{path}/list` now returns each IP's settings (`cfg`, `net`, `host`; optional `?net=&host=`), so SixSpeed's retest uses them. Older SixSpeed uploads still work.
+
 ## What's new in v0.5.9
 - New page **Clean IPs**: a bank of Cloudflare IPs that work from inside Iran, per operator (MCI, Irancell, TCI, … read from the sender's address with a built-in list) and port, ranked by the median speed and ping of recent tests. Tick to use, 📌 to pin on top, approve, note, delete.
 - Contributor tokens: one line per person (`sixray-ib://…`) to paste in SixSpeed. It can only send test results, on its own address outside the panel path; revocable, with uploads per day, IPs per upload and a trust level (new = their new IPs wait until someone else confirms them).
@@ -115,6 +120,11 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.10**
+- بانک آی‌پی تمیز حالا **تنظیمات کلاینت** هر آی‌پی را هم که SixSpeed (نسخه 0.6.1 به بعد) با آن تست کرده نگه می‌دارد: اثر انگشت، حالت XHTTP، ALPN، xmux، fragment و اینکه برای کدام لینک (نوع اتصال و دامنه) است. کنار هر آی‌پی تنظیمات آخرین تست خوبش دیده می‌شود.
+- کارت تازه **بهترین تنظیمات کلاینت برای هر اپراتور**: تنظیماتی که بیشتر ۱۰ آی‌پی برتر هر اپراتور با آن کار کرده‌اند، با تعداد موافق‌ها. دکمه **اعمال روی اینباند** با یک کلیک آن را در تنظیمات کلاینت اینباند می‌گذارد (فقط لینک‌ها عوض می‌شوند). Fragment فقط نمایش داده می‌شود چون در لینک جا نمی‌شود. آی‌پی منتظر تأیید، خاموش و تست مشکوک حساب نمی‌شوند.
+- `GET /ib/{path}/list` حالا تنظیمات هر آی‌پی را هم برمی‌گرداند تا تست دوباره SixSpeed با همان انجام شود. ارسال‌های نسخه‌های قدیمی SixSpeed هم کار می‌کنند.
 
 **تغییرات v0.5.9**
 - صفحه تازه **آی‌پی تمیز**: بانک آی‌پی‌های کلادفلر که از داخل ایران کار می‌کنند، برای هر اپراتور (همراه اول، ایرانسل، مخابرات و… که از آدرس فرستنده تشخیص داده می‌شود) و هر پورت، به ترتیب میانه سرعت و پینگ تست‌های اخیر. تیک استفاده، 📌 سنجاق، تأیید، یادداشت و حذف.

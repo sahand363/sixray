@@ -13,7 +13,10 @@ Object.assign(T.en, {
   ibTokHint: 'Give this line to the person. They paste it once in SixSpeed. It can only send test results; it cannot open the panel.',
   ibUploads: 'uploads', ibUseful: 'useful', ibRevoked: 'revoked', ibNoTok: 'No tokens yet.', ibNoRuns: 'No runs yet.',
   ibWeak: 'weak line', ibSusp: 'suspicious (VPN?)', ibAdded: 'new', ibNewPath: 'New upload address', ibNewPathQ: 'Every token stops working until you hand it out again. Continue?',
-  ibDelSel: 'Delete', ibNote: 'Note', ibPanel: 'panel', ibUrl: 'Upload address'
+  ibDelSel: 'Delete', ibNote: 'Note', ibPanel: 'panel', ibUrl: 'Upload address',
+  ibCfg: 'Settings', ibSugg: 'Best client settings per operator', ibSuggHint: 'What most of each operator\'s best IPs worked with in SixSpeed (IPs waiting for confirmation, switched off, and runs that looked like a VPN do not count). Apply puts them in the client settings of an inbound: only the links change, users update their subscription.',
+  ibNoSugg: 'No settings yet: they come with uploads from SixSpeed 0.6.1 or newer.', ibApply: 'Apply to inbound', ibApplyTo: 'Inbound', ibAgree: 'of', ibNoIb: 'No inbound with this transport', ibApplied: 'Settings applied. Users update their subscription.',
+  ibFragNote: 'Fragment cannot go in a link: set it in the client app', ibAnyHost: 'any domain', ibApplyQ: 'This replaces the inbound\'s client settings (the link port stays). Continue?'
 });
 Object.assign(T.fa, {
   ipbank: 'آی‌پی تمیز', ibHint: 'آی‌پی‌های کلادفلری که از داخل ایران خوب کار می‌کنند، برای هر اپراتور و پورت، بهترین در بالا. از تست‌های SixSpeed کسانی که به آن‌ها توکن داده‌اید می‌آیند، یا خودتان اینجا می‌چسبانید. تست پشت VPN قبول نمی‌شود؛ تست با اینترنت ضعیف امتیازها را جابه‌جا نمی‌کند؛ آی‌پی فقط وقتی خودکار خاموش می‌شود که در ۳ تست در ۲ روز مختلف اصلاً وصل نشود (آی‌پی سنجاق‌شده هیچ‌وقت).',
@@ -27,7 +30,10 @@ Object.assign(T.fa, {
   ibTokHint: 'این خط را به آن شخص بدهید تا یک بار در SixSpeed بچسباند. فقط می‌تواند نتیجه تست بفرستد و به پنل دسترسی ندارد.',
   ibUploads: 'ارسال', ibUseful: 'مفید', ibRevoked: 'باطل شده', ibNoTok: 'هنوز توکنی نیست.', ibNoRuns: 'هنوز تستی نرسیده.',
   ibWeak: 'اینترنت ضعیف', ibSusp: 'مشکوک (VPN؟)', ibAdded: 'جدید', ibNewPath: 'آدرس آپلود جدید', ibNewPathQ: 'همه توکن‌ها تا وقتی دوباره بدهید کار نمی‌کنند. ادامه؟',
-  ibDelSel: 'حذف', ibNote: 'یادداشت', ibPanel: 'پنل', ibUrl: 'آدرس آپلود'
+  ibDelSel: 'حذف', ibNote: 'یادداشت', ibPanel: 'پنل', ibUrl: 'آدرس آپلود',
+  ibCfg: 'تنظیمات', ibSugg: 'بهترین تنظیمات کلاینت برای هر اپراتور', ibSuggHint: 'تنظیماتی که بیشتر آی‌پی‌های برتر هر اپراتور در SixSpeed با آن خوب کار کرده‌اند (آی‌پی منتظر تأیید، خاموش و تست‌های مشکوک به VPN حساب نمی‌شوند). «اعمال» آن‌ها را در تنظیمات کلاینت یک اینباند می‌گذارد: فقط لینک‌ها عوض می‌شوند و کاربران سابسکریپشن را به‌روز می‌کنند.',
+  ibNoSugg: 'هنوز تنظیماتی نرسیده: با ارسال‌های SixSpeed نسخه 0.6.1 یا جدیدتر می‌آید.', ibApply: 'اعمال روی اینباند', ibApplyTo: 'اینباند', ibAgree: 'از', ibNoIb: 'اینباندی با این نوع اتصال نیست', ibApplied: 'تنظیمات اعمال شد. کاربران سابسکریپشن را به‌روز کنند.',
+  ibFragNote: 'Fragment در لینک جا نمی‌شود: در برنامه کاربر تنظیمش کنید', ibAnyHost: 'هر دامنه', ibApplyQ: 'تنظیمات کلاینت این اینباند عوض می‌شود (پورت لینک همان می‌ماند). ادامه؟'
 });
 
 const OPFA = { mci: 'همراه اول', irancell: 'ایرانسل', tci: 'مخابرات', rightel: 'رایتل', shatel: 'شاتل', asiatech: 'آسیاتک', respina: 'رسپینا', mobinnet: 'مبین‌نت', afranet: 'افرانت', parsonline: 'پارس‌آنلاین', hiweb: 'های‌وب', other: 'سایر شبکه‌های ایران' };
@@ -65,6 +71,7 @@ function renderIB() {
     <td>${e.port}</td><td>${esc(opName(e.op))}</td>
     <td>${e.mbps ? e.mbps.toFixed(1) + ' Mbps' : '—'}</td><td>${e.pingMs ? Math.round(e.pingMs) + ' ms' : '—'}</td>
     <td>${e.score.toFixed(0)}</td><td>${e.runs}${e.fails ? ` <span class="pill bad">✕${e.fails}</span>` : ''}</td>
+    <td class="small mono">${cfgTxt(e.cfg) || '—'}</td>
     <td>${e.lastOk ? ago(e.lastOk) : '—'}</td><td>${esc(e.byName === 'panel' ? t('ibPanel') : e.byName || '—')}</td>
     <td><span class="pill ${stCls(e.status)}">${esc(stTxt(e.status))}</span></td>
     <td><label class="selall"><input type="checkbox" data-f="enabled"${e.enabled ? ' checked' : ''}>${t('ibUse')}</label></td>
@@ -80,8 +87,9 @@ function renderIB() {
     </div>`).join('') : `<p class="muted">${t('ibNoTok')}</p>`;
   const runs = IB.sessions.length ? IB.sessions.map(s => `<div class="ibrun"><span>${ago(s.at)}</span> · <b>${esc(IB.names[s.by] === 'panel' ? t('ibPanel') : IB.names[s.by] || s.by)}</b> · ${esc(opName(s.op))} · ${s.count} ${t('ibTests')}${s.added ? ' · ' + s.added + ' ' + t('ibAdded') : ''}${s.scanned ? ' · ' + s.passed + '/' + s.scanned : ''}${s.weak ? ` <span class="pill warn">${t('ibWeak')}</span>` : ''}${s.susp ? ` <span class="pill bad">${t('ibSusp')}</span>` : ''}</div>`).join('') : `<p class="muted">${t('ibNoRuns')}</p>`;
   el.innerHTML = `<div class="card"><div class="inrow ibops">${opBtns} ${portSel}</div>
-      ${list.length ? `<div class="ibscroll"><table class="ibt"><thead><tr><th><input type="checkbox" id="ibAllSel"></th><th>${t('ibIP')}</th><th>${t('ibPort')}</th><th>${t('ibOp')}</th><th>${t('ibSpeed')}</th><th>${t('ibPing')}</th><th>${t('ibScore')}</th><th>${t('ibTests')}</th><th>${t('ibLast')}</th><th>${t('ibBy')}</th><th>${t('state')}</th><th></th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${list.length ? `<div class="ibscroll"><table class="ibt"><thead><tr><th><input type="checkbox" id="ibAllSel"></th><th>${t('ibIP')}</th><th>${t('ibPort')}</th><th>${t('ibOp')}</th><th>${t('ibSpeed')}</th><th>${t('ibPing')}</th><th>${t('ibScore')}</th><th>${t('ibTests')}</th><th>${t('ibCfg')}</th><th>${t('ibLast')}</th><th>${t('ibBy')}</th><th>${t('state')}</th><th></th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="actions"><button class="btn small danger" id="ibDel">${t('ibDelSel')}</button></div>` : `<p class="muted">${t('ibEmpty')}</p>`}</div>
+    <div class="card"><h3>${t('ibSugg')}</h3><p class="muted small">${t('ibSuggHint')}</p>${suggHTML()}</div>
     <div class="card"><div class="row-between"><h3>${t('ibTokens')}</h3><span class="inrow"><button class="btn small" id="ibNewPath">${t('ibNewPath')}</button><button class="btn small primary" id="ibNewTok">${t('ibNewToken')}</button></span></div>
       <p class="muted small">${t('ibUrl')}: <span class="mono">${esc(IB.uploadUrl)}</span></p>${toks}</div>
     <div class="card"><h3>${t('ibRuns')}</h3>${runs}</div>`;
@@ -100,6 +108,7 @@ function renderIB() {
     if (x.dataset.x === 'revive') ibDo('ipbank/entries', 'PUT', { keys: [k], revive: true });
     if (x.dataset.x === 'note') { const n = prompt(t('ibNote'), e.note || ''); if (n !== null) ibDo('ipbank/entries', 'PUT', { keys: [k], note: n }); }
   });
+  el.querySelectorAll('.ibsug [data-apply]').forEach(b => b.onclick = () => applySugg(+b.dataset.apply, b.closest('.ibsug').querySelector('select')));
   $('#ibNewTok').onclick = () => tokenForm(null);
   $('#ibNewPath').onclick = () => { if (ask(t('ibNewPathQ'))) ibDo('ipbank/newpath', 'POST', {}); };
   el.querySelectorAll('.ibtok [data-t2]').forEach(b => b.onclick = async () => {
@@ -111,6 +120,41 @@ function renderIB() {
     if (a === 'newkey') { if (ask(t('ibNewKey') + '?')) { await ibDo('ipbank/contribs/' + id, 'PUT', { newKey: true }); ibShowTok.add(id); renderIB(); } return; }
     if (a === 'del' && ask(t('confirmDel'))) ibDo('ipbank/contribs/' + id, 'DELETE');
   });
+}
+
+// settings as short text: fp · mode · alpn · xmux · frag
+function cfgTxt(c) {
+  if (!c) return '';
+  const f = c.frag ? 'frag ' + [c.frag.packets, c.frag.length, c.frag.interval].join(',') : '';
+  return [c.fp, c.mode, c.alpn, c.xmux ? 'xmux ' + c.xmux : '', f].filter(Boolean).map(esc).join(' · ');
+}
+// inbounds the settings of a suggestion fit: same transport, same domain when known
+function suggInbounds(s) {
+  return (S.inbounds || []).filter(ib => ib.security !== 'none' && ib.network === s.net && (!s.host || !ib.sni || ib.sni.toLowerCase() === s.host));
+}
+function suggHTML() {
+  const list = (IB.suggest || []).filter(s => !ibOpSel || s.op === ibOpSel);
+  if (!list.length) return `<p class="muted">${t('ibNoSugg')}</p>`;
+  return list.map(s => {
+    const i = IB.suggest.indexOf(s), c = s.cfg, a = s.agree, n = s.ips;
+    const part = (lbl, v, k) => v ? `<span><b>${lbl}</b> <span class="mono">${esc(v)}</span> <span class="muted small">(${a[k]} ${t('ibAgree')} ${n})</span></span>` : '';
+    const fr = c.frag ? [c.frag.packets, c.frag.length, c.frag.interval].join(',') : '';
+    const ibs = suggInbounds(s);
+    return `<div class="ibsug"><div class="row-between"><b>${esc(opName(s.op))} · ${esc(s.net || '—')} · <span class="mono">${esc(s.host || t('ibAnyHost'))}</span></b><span class="muted small">${n} IP · ${s.mbps.toFixed(1)} Mbps</span></div>
+      <div class="inrow ibcfg">${part('fp', c.fp, 'fp')}${part('mode', c.mode, 'mode')}${part('alpn', c.alpn, 'alpn')}${part('xmux', c.xmux, 'xmux')}${part('fragment', fr, 'frag')}</div>
+      ${fr ? `<p class="muted small">${t('ibFragNote')}: <span class="mono">${esc(fr)}</span></p>` : ''}
+      ${ibs.length ? `<div class="inrow"><select>${ibs.map(ib => `<option value="${esc(ib.id)}">${esc(ib.remark || ib.tag)} · ${ib.port}${ib.sni ? ' · ' + esc(ib.sni) : ''}</option>`).join('')}</select><button class="btn small primary" data-apply="${i}">${t('ibApply')}</button></div>` : `<p class="muted small">${t('ibNoIb')}</p>`}
+    </div>`;
+  }).join('');
+}
+async function applySugg(i, sel) {
+  const s = IB.suggest[i], ib = sel && (S.inbounds || []).find(x => x.id === sel.value);
+  if (!s || !ib || !ask(t('ibApplyQ'))) return;
+  const o = ib.client || {}, c = s.cfg;
+  const mode = s.net === 'xhttp' ? (c.mode || '') : (o.mode || '');
+  const client = { fp: c.fp || o.fp || '', alpn: ib.network === 'xhttp' || ib.network === 'tcp' ? (c.alpn || '') : (o.alpn || ''), mode, xmux: s.net === 'xhttp' ? (c.xmux || '') : (o.xmux || ''), linkPort: o.linkPort || 0 };
+  try { const r = await api('inbounds/' + ib.id, { method: 'PUT', body: { client } }); toast(r.warning || t('ibApplied'), r.warning ? 8000 : 3000); load(); }
+  catch (e) { toast(e.message, 6000); }
 }
 
 function tokenForm(c) {

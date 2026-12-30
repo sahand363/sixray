@@ -134,6 +134,11 @@ type IBTest struct {
 	OK      bool    `json:"ok"`
 	Weak    bool    `json:"weak,omitempty"` // weak line: does not move the score
 	Susp    bool    `json:"susp,omitempty"` // suspicious run: does not count
+	// since 0.5.10: the client settings SixSpeed tested with, and the link
+	// they are for (transport, domain); see ipbank_cfg.go
+	Cfg  *IBCfg `json:"cfg,omitempty"`
+	Net  string `json:"net,omitempty"`
+	Host string `json:"host,omitempty"`
 }
 
 type IBEntry struct {
@@ -419,6 +424,7 @@ type IBResult struct {
 	Mbps   float64 `json:"mbps"`
 	Loss   float64 `json:"loss"`
 	OK     bool    `json:"ok"`
+	Cfg    *IBCfg  `json:"cfg,omitempty"` // since 0.5.10, working results only
 }
 
 type IBUpload struct {
@@ -429,6 +435,10 @@ type IBUpload struct {
 	Passed  int        `json:"passed"`
 	Ref     *IBResult  `json:"ref,omitempty"` // the bank's best IP, tested in this run
 	Results []IBResult `json:"results"`
+	// since 0.5.10: the link the run tested (xhttp | ws | httpupgrade |
+	// grpc, and its SNI), for the settings in the results
+	Net  string `json:"net,omitempty"`
+	Host string `json:"host,omitempty"`
 }
 
 type IBOutcome struct {
@@ -460,7 +470,7 @@ func cleanResult(r IBResult) (IBResult, bool) {
 		return r, false
 	}
 	if !r.OK {
-		r.Mbps, r.PingMs = 0, 0
+		r.Mbps, r.PingMs, r.Cfg = 0, 0, nil
 	}
 	return r, true
 }
@@ -520,6 +530,7 @@ func (b *IPBank) isWeak(op string, u *IBUpload, rs []IBResult, now int64) bool {
 // addResults puts one run into the bank. by is the contributor id or "admin".
 func (b *IPBank) addResults(by string, trusted bool, op string, u *IBUpload, now int64) (IBOutcome, error) {
 	out := IBOutcome{Op: op}
+	net, host := cleanNet(u.Net), cleanHost(u.Host)
 	var rs []IBResult
 	seen := map[string]bool{}
 	for _, r := range u.Results {
@@ -558,7 +569,8 @@ func (b *IPBank) addResults(by string, trusted bool, op string, u *IBUpload, now
 		} else if e.Pending && r.OK && !s.Susp && (e.By != by || trusted) {
 			e.Pending = false // confirmed by a second source (or a clean trusted run)
 		}
-		e.Tests = append(e.Tests, IBTest{At: now, Session: s.ID, By: by, PingMs: r.PingMs, Mbps: r.Mbps, Loss: r.Loss, OK: r.OK, Weak: s.Weak, Susp: s.Susp})
+		e.Tests = append(e.Tests, IBTest{At: now, Session: s.ID, By: by, PingMs: r.PingMs, Mbps: r.Mbps, Loss: r.Loss, OK: r.OK, Weak: s.Weak, Susp: s.Susp,
+			Cfg: cleanCfg(r.Cfg, net), Net: net, Host: host})
 		if len(e.Tests) > ibMaxTests {
 			e.Tests = e.Tests[len(e.Tests)-ibMaxTests:]
 		}
@@ -837,7 +849,12 @@ func (a *App) handleIBList(w http.ResponseWriter, r *http.Request) {
 		Port   int     `json:"port"`
 		Mbps   float64 `json:"mbps"`
 		PingMs float64 `json:"pingMs"`
+		// since 0.5.10: the settings it last worked with, to test with them
+		Cfg  *IBCfg `json:"cfg,omitempty"`
+		Net  string `json:"net,omitempty"`
+		Host string `json:"host,omitempty"`
 	}
+	net, host := cleanNet(r.URL.Query().Get("net")), cleanHost(r.URL.Query().Get("host"))
 	list := []item{}
 	for _, e := range b.Ranked(op, 0, now) {
 		if len(list) >= 10 {
@@ -847,7 +864,12 @@ func (a *App) handleIBList(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		m, p, _, _ := e.Stats(now)
-		list = append(list, item{e.IP, e.Port, m, p})
+		it := item{IP: e.IP, Port: e.Port, Mbps: m, PingMs: p}
+		it.Cfg, it.Net, it.Host = e.bestCfg(now, net, host)
+		if it.Cfg == nil && (net != "" || host != "") { // settings of another link are better than none
+			it.Cfg, it.Net, it.Host = e.bestCfg(now, "", "")
+		}
+		list = append(list, it)
 	}
 	writeJSON(w, map[string]any{"op": op, "ips": list})
 }
@@ -866,6 +888,10 @@ type ibEntryView struct {
 	Runs   int     `json:"runs"`
 	ByName string  `json:"byName"`
 	Status string  `json:"status"` // ok | off | pending | auto-off
+	// since 0.5.10: the settings of its newest counted working test
+	Cfg     *IBCfg `json:"cfg,omitempty"`
+	CfgNet  string `json:"cfgNet,omitempty"`
+	CfgHost string `json:"cfgHost,omitempty"`
 }
 
 type ibContribView struct {
@@ -892,6 +918,7 @@ func (a *App) ibView(b *IPBank) map[string]any {
 			st = "auto-off"
 		}
 		ev := ibEntryView{IBEntry: e, Key: e.Key(), Mbps: m, PingMs: p, Fails: f, Score: s, Runs: len(e.counted(now)), ByName: names[e.By], Status: st}
+		ev.Cfg, ev.CfgNet, ev.CfgHost = e.bestCfg(now, "", "")
 		entries = append(entries, ev)
 	}
 	contribs := []ibContribView{}
@@ -906,7 +933,7 @@ func (a *App) ibView(b *IPBank) map[string]any {
 	for _, o := range ibOps {
 		ops = append(ops, map[string]string{"key": o.Key, "name": o.Name})
 	}
-	return map[string]any{"entries": entries, "contribs": contribs, "sessions": sess, "ops": ops, "names": names, "uploadUrl": a.ibUploadBase(b.Path)}
+	return map[string]any{"entries": entries, "contribs": contribs, "sessions": sess, "ops": ops, "names": names, "uploadUrl": a.ibUploadBase(b.Path), "suggest": b.Suggest("", now)}
 }
 
 func (a *App) handleIBGet(w http.ResponseWriter, r *http.Request) {
