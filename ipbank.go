@@ -198,6 +198,7 @@ type IBSession struct {
 	Added   int    `json:"added"`
 	Weak    bool   `json:"weak,omitempty"`
 	Susp    bool   `json:"susp,omitempty"`
+	Suspect int    `json:"suspects,omitempty"` // new "maybe clean" IPs
 }
 
 type IPBank struct {
@@ -205,6 +206,9 @@ type IPBank struct {
 	Entries  []*IBEntry   `json:"entries"`
 	Contribs []*IBContrib `json:"contribs"`
 	Sessions []*IBSession `json:"sessions"` // newest last, at most 100
+	// since 0.5.11: "maybe clean" IPs, see ipbank_suspect.go
+	Suspects []*IBSuspect `json:"suspects,omitempty"`
+	Fixed    int          `json:"fixed,omitempty"` // one-time repairs done
 }
 
 const (
@@ -234,6 +238,7 @@ func (s *ibStore) load() (*IPBank, error) {
 	if b.Path == "" {
 		b.Path = randHex(8)
 	}
+	b.fixBadPaste()
 	return b, nil
 }
 
@@ -439,6 +444,10 @@ type IBUpload struct {
 	// grpc, and its SNI), for the settings in the results
 	Net  string `json:"net,omitempty"`
 	Host string `json:"host,omitempty"`
+	// since 0.5.11: the link's port (for results and suspects without
+	// one) and the "maybe clean" IPs of the run
+	Port     int      `json:"port,omitempty"`
+	Suspects []string `json:"suspects,omitempty"`
 }
 
 type IBOutcome struct {
@@ -450,6 +459,7 @@ type IBOutcome struct {
 	Pending int    `json:"pending"`
 	Weak    bool   `json:"weak"`
 	Susp    bool   `json:"suspicious"`
+	Suspect int    `json:"suspects"` // new "maybe clean" IPs
 }
 
 // cleanResult checks one result; ok=false when it must be dropped.
@@ -534,6 +544,9 @@ func (b *IPBank) addResults(by string, trusted bool, op string, u *IBUpload, now
 	var rs []IBResult
 	seen := map[string]bool{}
 	for _, r := range u.Results {
+		if r.Port == 0 && u.Port > 0 {
+			r.Port = u.Port
+		}
 		r, ok := cleanResult(r)
 		if !ok || seen[ibKey(op, r.IP, r.Port)] {
 			continue
@@ -541,7 +554,7 @@ func (b *IPBank) addResults(by string, trusted bool, op string, u *IBUpload, now
 		seen[ibKey(op, r.IP, r.Port)] = true
 		rs = append(rs, r)
 	}
-	if len(rs) == 0 {
+	if len(rs) == 0 && len(u.Suspects) == 0 {
 		return out, errors.New("no valid results")
 	}
 	s := &IBSession{ID: randHex(6), At: now, By: by, Op: op, Scanned: u.Scanned, Passed: u.Passed, Count: len(rs)}
@@ -549,11 +562,16 @@ func (b *IPBank) addResults(by string, trusted bool, op string, u *IBUpload, now
 	s.Weak = !s.Susp && b.isWeak(op, u, rs, now)
 	all := rs
 	if u.Ref != nil {
-		if r, ok := cleanResult(*u.Ref); ok && !seen[ibKey(op, r.IP, r.Port)] {
+		ref := *u.Ref
+		if ref.Port == 0 && u.Port > 0 {
+			ref.Port = u.Port
+		}
+		if r, ok := cleanResult(ref); ok && !seen[ibKey(op, r.IP, r.Port)] {
 			all = append(all, r)
 		}
 	}
 	for _, r := range all {
+		b.suspectResult(op, r, s)
 		e := b.entry(ibKey(op, r.IP, r.Port))
 		if e == nil {
 			if !r.OK || len(b.Entries) >= ibMaxEntries {
@@ -582,6 +600,8 @@ func (b *IPBank) addResults(by string, trusted bool, op string, u *IBUpload, now
 		}
 		e.checkAutoOff()
 	}
+	s.Suspect = b.addSuspects(by, op, u.Port, u.Suspects, s)
+	out.Suspect = s.Suspect
 	b.Sessions = append(b.Sessions, s)
 	if len(b.Sessions) > ibMaxSessions {
 		b.Sessions = b.Sessions[len(b.Sessions)-ibMaxSessions:]
@@ -595,8 +615,11 @@ func (b *IPBank) addResults(by string, trusted bool, op string, u *IBUpload, now
 var (
 	ibIPRe   = regexp.MustCompile(`\b((?:\d{1,3}\.){3}\d{1,3})(?::(\d{1,5}))?\b`)
 	ibPortRe = regexp.MustCompile(`(?i)\bport[=: ]+(\d{1,5})\b`)
-	ibMbpsRe = regexp.MustCompile(`(?i)([\d.]+)\s*mbps`)
-	ibPingRe = regexp.MustCompile(`(?i)([\d.]+)\s*ms\b`)
+	// the number must not follow another digit, a dot or a dash: when a
+	// table row is copied without separators, "10-20" of the settings cell
+	// sticks to "18.70 Mbps" (fixed in 0.5.11)
+	ibMbpsRe = regexp.MustCompile(`(?i)(?:^|[^\d.\-])(\d{1,4}(?:\.\d+)?)\s*mb(?:it)?(?:ps|/s)`)
+	ibPingRe = regexp.MustCompile(`(?i)(?:^|[^\d.\-])(\d{1,5}(?:\.\d+)?)\s*ms\b`)
 )
 
 // parseResults reads SixSpeed's results.txt / found-ips.txt or any list of
@@ -610,6 +633,9 @@ func parseResults(text string, defPort int) []IBResult {
 			continue
 		}
 		r := IBResult{IP: m[1], Port: defPort, OK: true}
+		if l := strings.ToLower(line); strings.Contains(l, "fail") || strings.Contains(line, "ناموفق") {
+			r.OK = false
+		}
 		if m[2] != "" {
 			r.Port, _ = strconv.Atoi(m[2])
 		} else if p := ibPortRe.FindStringSubmatch(line); p != nil {
@@ -617,6 +643,9 @@ func parseResults(text string, defPort int) []IBResult {
 		}
 		if s := ibMbpsRe.FindStringSubmatch(line); s != nil {
 			r.Mbps, _ = strconv.ParseFloat(s[1], 64)
+			if r.Mbps > 1000 { // not a real speed from Iran
+				r.Mbps = 0
+			}
 		}
 		if p := ibPingRe.FindStringSubmatch(line); p != nil {
 			r.PingMs, _ = strconv.ParseFloat(p[1], 64)
@@ -747,7 +776,7 @@ func (a *App) handleIBHello(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	op := ibSourceOp(r, r.URL.Query().Get("op"))
-	writeJSON(w, map[string]any{"ok": true, "name": c.Name, "op": op, "iran": op != "", "canRetest": c.CanRetest, "version": version})
+	writeJSON(w, map[string]any{"ok": true, "name": c.Name, "op": op, "iran": op != "", "canRetest": c.CanRetest, "version": version, "suspects": true})
 }
 
 // POST /ib/{path}/upload: one SixSpeed run.
@@ -871,7 +900,18 @@ func (a *App) handleIBList(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, it)
 	}
-	writeJSON(w, map[string]any{"op": op, "ips": list})
+	type sitem struct {
+		IP   string `json:"ip"`
+		Port int    `json:"port"`
+	}
+	sus := []sitem{}
+	for _, s := range b.SuspectsOf(op) {
+		if len(sus) >= 50 {
+			break
+		}
+		sus = append(sus, sitem{s.IP, s.Port})
+	}
+	writeJSON(w, map[string]any{"op": op, "ips": list, "suspects": sus})
 }
 
 var errHandled = errors.New("handled")
@@ -929,11 +969,25 @@ func (a *App) ibView(b *IPBank) map[string]any {
 	for i := len(b.Sessions) - 1; i >= 0 && len(sess) < 30; i-- {
 		sess = append(sess, b.Sessions[i])
 	}
+	type suspView struct {
+		*IBSuspect
+		Key   string `json:"key"`
+		FailN int    `json:"failN"`
+	}
+	susp := []suspView{}
+	scount := map[string]int{}
+	for _, sp := range b.SuspectsOf("") {
+		scount[sp.Op]++
+		if len(susp) < 1000 {
+			susp = append(susp, suspView{sp, sp.Key(), len(sp.Fails)})
+		}
+	}
 	ops := []map[string]string{}
 	for _, o := range ibOps {
 		ops = append(ops, map[string]string{"key": o.Key, "name": o.Name})
 	}
-	return map[string]any{"entries": entries, "contribs": contribs, "sessions": sess, "ops": ops, "names": names, "uploadUrl": a.ibUploadBase(b.Path), "suggest": b.Suggest("", now)}
+	return map[string]any{"entries": entries, "contribs": contribs, "sessions": sess, "ops": ops, "names": names, "uploadUrl": a.ibUploadBase(b.Path), "suggest": b.Suggest("", now),
+		"suspects": susp, "suspectCounts": scount}
 }
 
 func (a *App) handleIBGet(w http.ResponseWriter, r *http.Request) {
@@ -1185,4 +1239,5 @@ func (a *App) ibRoutes(mux *http.ServeMux, p string) {
 	mux.HandleFunc("PUT "+p+"api/ipbank/entries", a.api(a.handleIBEntryEdit))
 	mux.HandleFunc("POST "+p+"api/ipbank/entries/delete", a.api(a.handleIBEntryDelete))
 	mux.HandleFunc("POST "+p+"api/ipbank/newpath", a.api(a.handleIBNewPath))
+	mux.HandleFunc("POST "+p+"api/ipbank/suspects/delete", a.api(a.handleIBSuspectDelete))
 }

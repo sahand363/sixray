@@ -198,6 +198,7 @@ func TestIBUploadHTTP(t *testing.T) {
 		return nil
 	})
 	h := a.Routes()
+	ibPrefOnce.Do(loadIBPrefixes)
 	mciIP := ""
 	for _, p := range ibPrefs {
 		if p.op == "mci" && opOf(p.p.Addr().Next().String()) == "mci" {

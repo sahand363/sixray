@@ -16,7 +16,9 @@ Object.assign(T.en, {
   ibDelSel: 'Delete', ibNote: 'Note', ibPanel: 'panel', ibUrl: 'Upload address',
   ibCfg: 'Settings', ibSugg: 'Best client settings per operator', ibSuggHint: 'What most of each operator\'s best IPs worked with in SixSpeed (IPs waiting for confirmation, switched off, and runs that looked like a VPN do not count). Apply puts them in the client settings of an inbound: only the links change, users update their subscription.',
   ibNoSugg: 'No settings yet: they come with uploads from SixSpeed 0.6.1 or newer.', ibApply: 'Apply to inbound', ibApplyTo: 'Inbound', ibAgree: 'of', ibNoIb: 'No inbound with this transport', ibApplied: 'Settings applied. Users update their subscription.',
-  ibFragNote: 'Fragment cannot go in a link: set it in the client app', ibAnyHost: 'any domain', ibApplyQ: 'This replaces the inbound\'s client settings (the link port stays). Continue?'
+  ibFragNote: 'Fragment cannot go in a link: set it in the client app', ibAnyHost: 'any domain', ibApplyQ: 'This replaces the inbound\'s client settings (the link port stays). Continue?',
+  ibSus: 'Maybe clean', ibSusHint: 'IPs that answered SixSpeed\'s TLS check but did not pass the tunnel test (or were not speed-tested). They are never used in links. SixSpeed\'s "Retest bank" tries them again: one working test moves an IP to the list above, failing in 4 runs on 2 different days deletes it.',
+  ibSusNone: 'No maybe-clean IPs yet (they come from SixSpeed 0.6.4 or newer).', ibSeen: 'Seen', ibFailsN: 'Failed', ibDelOp: 'Delete this list', ibMore: 'more'
 });
 Object.assign(T.fa, {
   ipbank: 'آی‌پی تمیز', ibHint: 'آی‌پی‌های کلادفلری که از داخل ایران خوب کار می‌کنند، برای هر اپراتور و پورت، بهترین در بالا. از تست‌های SixSpeed کسانی که به آن‌ها توکن داده‌اید می‌آیند، یا خودتان اینجا می‌چسبانید. تست پشت VPN قبول نمی‌شود؛ تست با اینترنت ضعیف امتیازها را جابه‌جا نمی‌کند؛ آی‌پی فقط وقتی خودکار خاموش می‌شود که در ۳ تست در ۲ روز مختلف اصلاً وصل نشود (آی‌پی سنجاق‌شده هیچ‌وقت).',
@@ -33,7 +35,9 @@ Object.assign(T.fa, {
   ibDelSel: 'حذف', ibNote: 'یادداشت', ibPanel: 'پنل', ibUrl: 'آدرس آپلود',
   ibCfg: 'تنظیمات', ibSugg: 'بهترین تنظیمات کلاینت برای هر اپراتور', ibSuggHint: 'تنظیماتی که بیشتر آی‌پی‌های برتر هر اپراتور در SixSpeed با آن خوب کار کرده‌اند (آی‌پی منتظر تأیید، خاموش و تست‌های مشکوک به VPN حساب نمی‌شوند). «اعمال» آن‌ها را در تنظیمات کلاینت یک اینباند می‌گذارد: فقط لینک‌ها عوض می‌شوند و کاربران سابسکریپشن را به‌روز می‌کنند.',
   ibNoSugg: 'هنوز تنظیماتی نرسیده: با ارسال‌های SixSpeed نسخه 0.6.1 یا جدیدتر می‌آید.', ibApply: 'اعمال روی اینباند', ibApplyTo: 'اینباند', ibAgree: 'از', ibNoIb: 'اینباندی با این نوع اتصال نیست', ibApplied: 'تنظیمات اعمال شد. کاربران سابسکریپشن را به‌روز کنند.',
-  ibFragNote: 'Fragment در لینک جا نمی‌شود: در برنامه کاربر تنظیمش کنید', ibAnyHost: 'هر دامنه', ibApplyQ: 'تنظیمات کلاینت این اینباند عوض می‌شود (پورت لینک همان می‌ماند). ادامه؟'
+  ibFragNote: 'Fragment در لینک جا نمی‌شود: در برنامه کاربر تنظیمش کنید', ibAnyHost: 'هر دامنه', ibApplyQ: 'تنظیمات کلاینت این اینباند عوض می‌شود (پورت لینک همان می‌ماند). ادامه؟',
+  ibSus: 'مشکوک به سالم', ibSusHint: 'آی‌پی‌هایی که به بررسی TLS برنامه SixSpeed جواب دادند ولی از تست تونل رد نشدند (یا تست سرعت نشدند). هیچ‌وقت در لینک‌ها نمی‌آیند. «تست دوباره بانک» در SixSpeed دوباره امتحانشان می‌کند: با یک تست موفق به فهرست بالا می‌روند و اگر در ۴ تست در ۲ روز مختلف رد شوند پاک می‌شوند.',
+  ibSusNone: 'هنوز آی‌پی مشکوک به سالم نیست (از SixSpeed نسخه 0.6.4 به بعد می‌آید).', ibSeen: 'دیده شده', ibFailsN: 'رد شده', ibDelOp: 'پاک کردن این فهرست', ibMore: 'تای دیگر'
 });
 
 const OPFA = { mci: 'همراه اول', irancell: 'ایرانسل', tci: 'مخابرات', rightel: 'رایتل', shatel: 'شاتل', asiatech: 'آسیاتک', respina: 'رسپینا', mobinnet: 'مبین‌نت', afranet: 'افرانت', parsonline: 'پارس‌آنلاین', hiweb: 'های‌وب', other: 'سایر شبکه‌های ایران' };
@@ -85,10 +89,11 @@ function renderIB() {
       <div class="actions"><button class="btn small" data-t2="show">${ibShowTok.has(c.id) ? t('hide') : t('show')}</button><button class="btn small" data-t2="edit">${t('edit')}</button>
       <button class="btn small" data-t2="revoke">${c.revoked ? t('ibUnrevoke') : t('ibRevoke')}</button><button class="btn small" data-t2="newkey">${t('ibNewKey')}</button><button class="btn small danger" data-t2="del">${t('del')}</button></div>
     </div>`).join('') : `<p class="muted">${t('ibNoTok')}</p>`;
-  const runs = IB.sessions.length ? IB.sessions.map(s => `<div class="ibrun"><span>${ago(s.at)}</span> · <b>${esc(IB.names[s.by] === 'panel' ? t('ibPanel') : IB.names[s.by] || s.by)}</b> · ${esc(opName(s.op))} · ${s.count} ${t('ibTests')}${s.added ? ' · ' + s.added + ' ' + t('ibAdded') : ''}${s.scanned ? ' · ' + s.passed + '/' + s.scanned : ''}${s.weak ? ` <span class="pill warn">${t('ibWeak')}</span>` : ''}${s.susp ? ` <span class="pill bad">${t('ibSusp')}</span>` : ''}</div>`).join('') : `<p class="muted">${t('ibNoRuns')}</p>`;
+  const runs = IB.sessions.length ? IB.sessions.map(s => `<div class="ibrun"><span>${ago(s.at)}</span> · <b>${esc(IB.names[s.by] === 'panel' ? t('ibPanel') : IB.names[s.by] || s.by)}</b> · ${esc(opName(s.op))} · ${s.count} ${t('ibTests')}${s.added ? ' · ' + s.added + ' ' + t('ibAdded') : ''}${s.suspects ? ' · ' + s.suspects + ' ' + t('ibSus') : ''}${s.scanned ? ' · ' + s.passed + '/' + s.scanned : ''}${s.weak ? ` <span class="pill warn">${t('ibWeak')}</span>` : ''}${s.susp ? ` <span class="pill bad">${t('ibSusp')}</span>` : ''}</div>`).join('') : `<p class="muted">${t('ibNoRuns')}</p>`;
   el.innerHTML = `<div class="card"><div class="inrow ibops">${opBtns} ${portSel}</div>
       ${list.length ? `<div class="ibscroll"><table class="ibt"><thead><tr><th><input type="checkbox" id="ibAllSel"></th><th>${t('ibIP')}</th><th>${t('ibPort')}</th><th>${t('ibOp')}</th><th>${t('ibSpeed')}</th><th>${t('ibPing')}</th><th>${t('ibScore')}</th><th>${t('ibTests')}</th><th>${t('ibCfg')}</th><th>${t('ibLast')}</th><th>${t('ibBy')}</th><th>${t('state')}</th><th></th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="actions"><button class="btn small danger" id="ibDel">${t('ibDelSel')}</button></div>` : `<p class="muted">${t('ibEmpty')}</p>`}</div>
+    <div class="card">${susHTML()}</div>
     <div class="card"><h3>${t('ibSugg')}</h3><p class="muted small">${t('ibSuggHint')}</p>${suggHTML()}</div>
     <div class="card"><div class="row-between"><h3>${t('ibTokens')}</h3><span class="inrow"><button class="btn small" id="ibNewPath">${t('ibNewPath')}</button><button class="btn small primary" id="ibNewTok">${t('ibNewToken')}</button></span></div>
       <p class="muted small">${t('ibUrl')}: <span class="mono">${esc(IB.uploadUrl)}</span></p>${toks}</div>
@@ -109,6 +114,12 @@ function renderIB() {
     if (x.dataset.x === 'note') { const n = prompt(t('ibNote'), e.note || ''); if (n !== null) ibDo('ipbank/entries', 'PUT', { keys: [k], note: n }); }
   });
   el.querySelectorAll('.ibsug [data-apply]').forEach(b => b.onclick = () => applySugg(+b.dataset.apply, b.closest('.ibsug').querySelector('select')));
+  const sa = $('#ibSusAll'); if (sa) sa.onchange = () => el.querySelectorAll('[data-ssel]').forEach(x => x.checked = sa.checked);
+  const sd = $('#ibSusDel'); if (sd) sd.onclick = () => {
+    const keys = [...el.querySelectorAll('[data-ssel]:checked')].map(x => x.closest('tr').dataset.sk);
+    if (keys.length && ask(t('confirmDel'))) ibDo('ipbank/suspects/delete', 'POST', { keys });
+  };
+  const so = $('#ibSusDelOp'); if (so) so.onclick = () => { if (ask(t('confirmDel'))) ibDo('ipbank/suspects/delete', 'POST', ibOpSel ? { op: ibOpSel } : { all: true }); };
   $('#ibNewTok').onclick = () => tokenForm(null);
   $('#ibNewPath').onclick = () => { if (ask(t('ibNewPathQ'))) ibDo('ipbank/newpath', 'POST', {}); };
   el.querySelectorAll('.ibtok [data-t2]').forEach(b => b.onclick = async () => {
@@ -120,6 +131,21 @@ function renderIB() {
     if (a === 'newkey') { if (ask(t('ibNewKey') + '?')) { await ibDo('ipbank/contribs/' + id, 'PUT', { newKey: true }); ibShowTok.add(id); renderIB(); } return; }
     if (a === 'del' && ask(t('confirmDel'))) ibDo('ipbank/contribs/' + id, 'DELETE');
   });
+}
+
+// the "maybe clean" list of the chosen operator (since 0.5.11)
+function susHTML() {
+  const cnt = IB.suspectCounts || {}, all = IB.suspects || [];
+  const total = Object.values(cnt).reduce((a, b) => a + b, 0);
+  const counts = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).map(k => `${esc(opName(k))}: ${cnt[k]}`).join(' · ');
+  const list = all.filter(x => (!ibOpSel || x.op === ibOpSel) && (!ibPortSel || x.port === ibPortSel));
+  const n = ibOpSel ? (cnt[ibOpSel] || 0) : total, shown = list.slice(0, 100);
+  const head = `<div class="row-between"><h3>${t('ibSus')} (${n})</h3>${n ? `<span class="inrow"><button class="btn small danger" id="ibSusDel">${t('ibDelSel')}</button><button class="btn small" id="ibSusDelOp">${t('ibDelOp')}</button></span>` : ''}</div>
+    <p class="muted small">${t('ibSusHint')}</p>${counts ? `<p class="small">${counts}</p>` : ''}`;
+  if (!list.length) return head + `<p class="muted">${t('ibSusNone')}</p>`;
+  return head + `<div class="ibscroll"><table class="ibt"><thead><tr><th><input type="checkbox" id="ibSusAll"></th><th>${t('ibIP')}</th><th>${t('ibPort')}</th><th>${t('ibOp')}</th><th>${t('ibSeen')}</th><th>${t('ibFailsN')}</th><th>${t('ibLast')}</th><th>${t('ibBy')}</th></tr></thead><tbody>
+    ${shown.map(x => `<tr data-sk="${esc(x.key)}"><td><input type="checkbox" data-ssel></td><td class="mono">${esc(x.ip)}</td><td>${x.port}</td><td>${esc(opName(x.op))}</td><td>${x.seen}</td><td>${x.failN ? `<span class="pill warn">${x.failN}/4</span>` : '0'}</td><td>${ago(x.lastSeen)}</td><td>${esc(x.by === 'admin' ? t('ibPanel') : IB.names[x.by] || x.by)}</td></tr>`).join('')}
+    </tbody></table></div>${list.length > shown.length ? `<p class="muted small">+${list.length - shown.length} ${t('ibMore')}</p>` : ''}`;
 }
 
 // settings as short text: fp · mode · alpn · xmux · frag
