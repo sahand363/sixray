@@ -18,7 +18,10 @@ Object.assign(T.en, {
   ibNoSugg: 'No settings yet: they come with uploads from SixSpeed 0.6.1 or newer.', ibApply: 'Apply to inbound', ibApplyTo: 'Inbound', ibAgree: 'of', ibNoIb: 'No inbound with this transport', ibApplied: 'Settings applied. Users update their subscription.',
   ibFragNote: 'Fragment cannot go in a link: set it in the client app', ibAnyHost: 'any domain', ibApplyQ: 'This replaces the inbound\'s client settings (the link port stays). Continue?',
   ibSus: 'Maybe clean', ibSusHint: 'IPs that answered SixSpeed\'s TLS check but did not pass the tunnel test (or were not speed-tested). They are never used in links. SixSpeed\'s "Retest bank" tries them again: one working test moves an IP to the list above, failing in 4 runs on 2 different days deletes it.',
-  ibSusNone: 'No maybe-clean IPs yet (they come from SixSpeed 0.6.4 or newer).', ibSeen: 'Seen', ibFailsN: 'Failed', ibDelOp: 'Delete this list', ibMore: 'more'
+  ibSusNone: 'No maybe-clean IPs yet (they come from SixSpeed 0.6.4 or newer).', ibSeen: 'Seen', ibFailsN: 'Failed', ibDelOp: 'Delete this list', ibMore: 'more',
+  ibToIb: 'Add to inbound', ibToIbHint: 'The selected IPs become the link addresses of this operator\'s clients in a CDN inbound (choose the operator in each client). At most 20 per operator.',
+  ibAppend: 'Add to the list there', ibReplace: 'Replace the list there', ibNoCDN: 'No CDN inbound yet.', ibAddedTo: 'Added. Clients of this operator update their subscription.',
+  ibPick: 'Pick from the clean IP bank', ibAllPortsToo: 'Show other ports too', ibNoneFor: 'No working IP for this operator in the bank.', ibAdd: 'Add', ibLines: 'IPs', ibChooseOp: 'Choose an operator above first (not "All")'
 });
 Object.assign(T.fa, {
   ipbank: 'آی‌پی تمیز', ibHint: 'آی‌پی‌های کلادفلری که از داخل ایران خوب کار می‌کنند، برای هر اپراتور و پورت، بهترین در بالا. از تست‌های SixSpeed کسانی که به آن‌ها توکن داده‌اید می‌آیند، یا خودتان اینجا می‌چسبانید. تست پشت VPN قبول نمی‌شود؛ تست با اینترنت ضعیف امتیازها را جابه‌جا نمی‌کند؛ آی‌پی فقط وقتی خودکار خاموش می‌شود که در ۳ تست در ۲ روز مختلف اصلاً وصل نشود (آی‌پی سنجاق‌شده هیچ‌وقت).',
@@ -37,7 +40,10 @@ Object.assign(T.fa, {
   ibNoSugg: 'هنوز تنظیماتی نرسیده: با ارسال‌های SixSpeed نسخه 0.6.1 یا جدیدتر می‌آید.', ibApply: 'اعمال روی اینباند', ibApplyTo: 'اینباند', ibAgree: 'از', ibNoIb: 'اینباندی با این نوع اتصال نیست', ibApplied: 'تنظیمات اعمال شد. کاربران سابسکریپشن را به‌روز کنند.',
   ibFragNote: 'Fragment در لینک جا نمی‌شود: در برنامه کاربر تنظیمش کنید', ibAnyHost: 'هر دامنه', ibApplyQ: 'تنظیمات کلاینت این اینباند عوض می‌شود (پورت لینک همان می‌ماند). ادامه؟',
   ibSus: 'مشکوک به سالم', ibSusHint: 'آی‌پی‌هایی که به بررسی TLS برنامه SixSpeed جواب دادند ولی از تست تونل رد نشدند (یا تست سرعت نشدند). هیچ‌وقت در لینک‌ها نمی‌آیند. «تست دوباره بانک» در SixSpeed دوباره امتحانشان می‌کند: با یک تست موفق به فهرست بالا می‌روند و اگر در ۴ تست در ۲ روز مختلف رد شوند پاک می‌شوند.',
-  ibSusNone: 'هنوز آی‌پی مشکوک به سالم نیست (از SixSpeed نسخه 0.6.4 به بعد می‌آید).', ibSeen: 'دیده شده', ibFailsN: 'رد شده', ibDelOp: 'پاک کردن این فهرست', ibMore: 'تای دیگر'
+  ibSusNone: 'هنوز آی‌پی مشکوک به سالم نیست (از SixSpeed نسخه 0.6.4 به بعد می‌آید).', ibSeen: 'دیده شده', ibFailsN: 'رد شده', ibDelOp: 'پاک کردن این فهرست', ibMore: 'تای دیگر',
+  ibToIb: 'افزودن به اینباند', ibToIbHint: 'آی‌پی‌های انتخاب‌شده آدرس لینک کاربرانِ این اپراتور در یک اینباند CDN می‌شوند (اپراتور را در هر کاربر انتخاب کنید). حداکثر ۲۰ برای هر اپراتور.',
+  ibAppend: 'به فهرست آنجا اضافه شود', ibReplace: 'جای فهرست آنجا بنشیند', ibNoCDN: 'هنوز اینباند CDN ندارید.', ibAddedTo: 'اضافه شد. کاربران این اپراتور سابسکریپشن را به‌روز کنند.',
+  ibPick: 'انتخاب از مخزن آی‌پی تمیز', ibAllPortsToo: 'پورت‌های دیگر هم نشان داده شود', ibNoneFor: 'برای این اپراتور آی‌پی سالمی در مخزن نیست.', ibAdd: 'افزودن', ibLines: 'آی‌پی', ibChooseOp: 'اول بالای جدول یک اپراتور انتخاب کنید (نه «همه»)'
 });
 
 const OPFA = { mci: 'همراه اول', irancell: 'ایرانسل', tci: 'مخابرات', rightel: 'رایتل', shatel: 'شاتل', asiatech: 'آسیاتک', respina: 'رسپینا', mobinnet: 'مبین‌نت', afranet: 'افرانت', parsonline: 'پارس‌آنلاین', hiweb: 'های‌وب', other: 'سایر شبکه‌های ایران' };
@@ -92,7 +98,7 @@ function renderIB() {
   const runs = IB.sessions.length ? IB.sessions.map(s => `<div class="ibrun"><span>${ago(s.at)}</span> · <b>${esc(IB.names[s.by] === 'panel' ? t('ibPanel') : IB.names[s.by] || s.by)}</b> · ${esc(opName(s.op))} · ${s.count} ${t('ibTests')}${s.added ? ' · ' + s.added + ' ' + t('ibAdded') : ''}${s.suspects ? ' · ' + s.suspects + ' ' + t('ibSus') : ''}${s.scanned ? ' · ' + s.passed + '/' + s.scanned : ''}${s.weak ? ` <span class="pill warn">${t('ibWeak')}</span>` : ''}${s.susp ? ` <span class="pill bad">${t('ibSusp')}</span>` : ''}</div>`).join('') : `<p class="muted">${t('ibNoRuns')}</p>`;
   el.innerHTML = `<div class="card"><div class="inrow ibops">${opBtns} ${portSel}</div>
       ${list.length ? `<div class="ibscroll"><table class="ibt"><thead><tr><th><input type="checkbox" id="ibAllSel"></th><th>${t('ibIP')}</th><th>${t('ibPort')}</th><th>${t('ibOp')}</th><th>${t('ibSpeed')}</th><th>${t('ibPing')}</th><th>${t('ibScore')}</th><th>${t('ibTests')}</th><th>${t('ibCfg')}</th><th>${t('ibLast')}</th><th>${t('ibBy')}</th><th>${t('state')}</th><th></th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="actions"><button class="btn small danger" id="ibDel">${t('ibDelSel')}</button></div>` : `<p class="muted">${t('ibEmpty')}</p>`}</div>
+      <div class="actions"><button class="btn small primary" id="ibToIb">${t('ibToIb')}</button><button class="btn small danger" id="ibDel">${t('ibDelSel')}</button></div>` : `<p class="muted">${t('ibEmpty')}</p>`}</div>
     <div class="card">${susHTML()}</div>
     <div class="card"><h3>${t('ibSugg')}</h3><p class="muted small">${t('ibSuggHint')}</p>${suggHTML()}</div>
     <div class="card"><div class="row-between"><h3>${t('ibTokens')}</h3><span class="inrow"><button class="btn small" id="ibNewPath">${t('ibNewPath')}</button><button class="btn small primary" id="ibNewTok">${t('ibNewToken')}</button></span></div>
@@ -105,6 +111,10 @@ function renderIB() {
   const del = $('#ibDel'); if (del) del.onclick = () => {
     const keys = [...el.querySelectorAll('[data-sel]:checked')].map(x => x.closest('tr').dataset.k);
     if (keys.length && ask(t('confirmDel'))) ibDo('ipbank/entries/delete', 'POST', { keys });
+  };
+  const ti = $('#ibToIb'); if (ti) ti.onclick = () => {
+    const keys = [...el.querySelectorAll('[data-sel]:checked')].map(x => x.closest('tr').dataset.k);
+    if (keys.length) toInboundForm(IB.entries.filter(e => keys.includes(e.key)));
   };
   el.querySelectorAll('tr[data-k] [data-f]').forEach(x => x.onchange = () => ibDo('ipbank/entries', 'PUT', { keys: [x.closest('tr').dataset.k], [x.dataset.f]: x.checked }));
   el.querySelectorAll('tr[data-k] [data-x]').forEach(x => x.onclick = () => {
@@ -208,12 +218,80 @@ function importForm() {
   const m = modal(`<h3>${t('ibImport')}</h3><form id="impF" class="form">
     <label><span>${t('ibOp')}</span><select name="op">${ops}</select></label>
     <label><span>${t('ibDefPort')}</span><input name="port" type="number" min="1" max="65535" value="443"></label>
-    <label><span>${t('ibText')}</span><textarea name="text" rows="8" class="mono" required></textarea></label>
+    <label class="full"><span>${t('ibText')}</span><textarea name="text" rows="14" class="mono ibpaste" required></textarea><small class="muted" id="impN">0 ${t('ibLines')} (≤ 200)</small></label>
     <div class="actions"><button type="button" class="btn" id="impX">${t('cancel')}</button><button class="btn primary">${t('save')}</button></div></form>`);
   m.querySelector('#impX').onclick = closeModal;
+  const ta = m.querySelector('[name=text]');
+  ta.oninput = () => { const n = (ta.value.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/gm) || []).length; m.querySelector('#impN').textContent = n + ' ' + t('ibLines') + ' (≤ 200)'; };
   m.querySelector('#impF').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     if (await ibDo('ipbank/import', 'POST', { op: f.get('op'), port: +f.get('port') || 443, text: f.get('text') })) closeModal();
   };
 }
 { const b = document.getElementById('ibImportBtn'); if (b) b.onclick = importForm; }
+
+// ---------- bank IPs into CDN inbounds (since 0.5.12) ----------
+const cdnInbounds = () => (S.inbounds || []).filter(ib => ib.onNode && !ib.direct);
+const ibLinkPort = ib => (ib.client && ib.client.linkPort) || ib.port;
+function mergeAddrs(old, add, replace) {
+  const out = replace ? [] : [...old];
+  add.forEach(a => { if (!out.includes(a)) out.push(a); });
+  return out.slice(0, 20);
+}
+// from the bank page: the selected IPs into one operator's list of an inbound
+function toInboundForm(sel) {
+  const ibs = cdnInbounds();
+  if (!ibs.length) return toast(t('ibNoCDN'), 5000);
+  const ops = [...new Set(sel.map(e => e.op))];
+  if (ops.length !== 1) return toast(t('ibChooseOp'), 5000);
+  const op = ops[0];
+  const m = modal(`<h3>${t('ibToIb')} — ${esc(opName(op))}</h3><form class="form" id="tiF">
+    <p class="muted full">${t('ibToIbHint')}</p>
+    <p class="full mono small">${sel.map(e => esc(e.ip) + ':' + e.port).join(', ')}</p>
+    <label class="full"><span>${t('ibApplyTo')}</span><select name="ib">${ibs.map(ib => `<option value="${ib.id}">${esc(ib.remark)} · ${esc(ib.network)} :${ibLinkPort(ib)}</option>`).join('')}</select></label>
+    <label class="switch full"><input type="radio" name="how" value="add" checked><span>${t('ibAppend')}</span></label>
+    <label class="switch full"><input type="radio" name="how" value="replace"><span>${t('ibReplace')}</span></label>
+    <p class="err full" id="tiErr"></p>
+    <div class="actions full"><button type="button" class="btn" id="tiX">${t('cancel')}</button><button class="btn primary">${t('save')}</button></div></form>`);
+  m.querySelector('#tiX').onclick = closeModal;
+  m.querySelector('#tiF').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    const ib = ibs.find(x => x.id === f.get('ib'));
+    const list = mergeAddrs((ib.opAddrs || {})[op] || [], sel.map(e => e.ip), f.get('how') === 'replace');
+    try { const r = await api('inbounds/' + ib.id, { method: 'PUT', body: { opAddrs: { [op]: list.join('\n') } } }); closeModal(); toast(r.warning || t('ibAddedTo'), r.warning ? 8000 : 3500); load(); }
+    catch (er) { m.querySelector('#tiErr').textContent = er.message; }
+  };
+}
+// from an inbound's form: tick bank IPs of one operator into a textarea
+async function pickFromBank(ib, op, ta) {
+  try { if (!IB) { IB = await api('ipbank'); ibAt = Date.now(); } } catch (e) { return toast(e.message, 5000); }
+  const port = ibLinkPort(ib);
+  const good = IB.entries.filter(e => e.op === op && e.status === 'ok');
+  const draw = allPorts => {
+    const list = good.filter(e => allPorts || e.port === port).slice(0, 60);
+    return list.length ? list.map(e => `<label class="pitem"><input type="checkbox" value="${esc(e.ip)}"> <span class="mono">${esc(e.ip)}:${e.port}</span> <span class="muted small">${e.mbps ? e.mbps.toFixed(1) + ' Mbps' : ''}${e.pingMs ? ' · ' + Math.round(e.pingMs) + ' ms' : ''} · ${e.score.toFixed(0)}</span></label>`).join('') : `<p class="muted">${t('ibNoneFor')}</p>`;
+  };
+  const box = document.createElement('div');
+  box.className = 'modal';
+  box.innerHTML = `<div class="card modal-card"><h3>${t('ibPick')} — ${esc(opName(op))}</h3>
+    <label class="switch"><input type="checkbox" id="pkAll"><span>${t('ibAllPortsToo')}</span></label>
+    <div class="stack ibpick" id="pkList">${draw(false)}</div>
+    <div class="actions"><button type="button" class="btn" id="pkX">${t('cancel')}</button><button type="button" class="btn primary" id="pkOk">${t('ibAdd')}</button></div></div>`;
+  document.body.appendChild(box);
+  box.querySelector('#pkAll').onchange = e => { box.querySelector('#pkList').innerHTML = draw(e.target.checked); };
+  box.querySelector('#pkX').onclick = () => box.remove();
+  box.querySelector('#pkOk').onclick = () => {
+    const add = [...box.querySelectorAll('#pkList input:checked')].map(x => x.value);
+    const old = ta.value.split(/[\s,]+/).filter(Boolean);
+    ta.value = mergeAddrs(old, add, false).join('\n');
+    box.remove();
+  };
+}
+// the per-operator address boxes in a CDN inbound's form
+function opAddrsForm(ib) {
+  const keys = Object.keys(OPFA), have = ib.opAddrs || {};
+  return `<h4 class="full" style="margin:10px 0 0">${t('opAddrsT')}</h4><p class="muted full">${t('opAddrsHint')}</p>
+    <details class="full"${Object.keys(have).length ? ' open' : ''}><summary>${t('opAddrsShow')} (${Object.keys(have).length})</summary>
+    ${keys.map(k => `<div class="opaddr"><div class="row-between"><b>${esc(opName(k))}</b><button type="button" class="btn small" data-pick="${k}">${t('ibPick')}</button></div>
+      <textarea class="ports" name="op_${k}" rows="2" dir="ltr">${esc((have[k] || []).join('\n'))}</textarea></div>`).join('')}</details>`;
+}

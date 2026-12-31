@@ -6,6 +6,12 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.12
+- CDN inbounds can use **WebSocket + TLS** as well as XHTTP (choose it when you make or edit the inbound). The node's agent updates itself to 0.5.12. Upload through this server stays XHTTP only.
+- New option for a CDN inbound with "upload through this server" on: **only the ⬆IR links** in the subscription (the usual CDN links are hidden).
+- **Addresses per operator**: each client can have an operator (chosen by hand in the client). A CDN inbound can keep a list of clean IPs per operator; that operator's clients get those addresses in their links, the others get the usual list. Fill the lists from the Clean IPs page (tick IPs → Add to inbound) or in the inbound's form (Pick from the clean IP bank).
+- The "Paste results" box is bigger and counts the IPs (200 per paste).
+
 ## What's new in v0.5.11
 - New list **Maybe clean** on the Clean IPs page: IPs SixSpeed (0.6.4+) saw answer TLS but not pass the tunnel test, kept per operator apart from the healthy list (never in links or subscriptions), with counts. SixSpeed's "Retest bank" gets them from `GET /ib/{path}/list` (`suspects`); one working test moves an IP to the normal list (usual pending / trust rules), failing in 4 runs on 2 days deletes it. VPN / non-Iranian / suspicious runs are refused or ignored as before.
 - Fix: "Paste results" could read a wrong speed (e.g. 2018.7 Mbps) when a copied table row stuck a number of the settings column (10-20) to the speed. Those wrongly added IPs are removed once, on update. Lines marked failed are now stored as failed.
@@ -124,6 +130,12 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.12**
+- اینباند CDN حالا علاوه بر XHTTP می‌تواند **WebSocket + TLS** باشد (موقع ساخت یا ویرایش انتخاب کنید). ایجنت نود خودش به 0.5.12 به‌روز می‌شود. آپلود از همین سرور فقط با XHTTP است.
+- گزینه تازه برای اینباند CDN با «آپلود از همین سرور»: **فقط لینک‌های ⬆IR** در سابسکریپشن بیایند (لینک‌های معمولی CDN پنهان می‌شوند).
+- **آدرس برای هر اپراتور**: برای هر کاربر می‌شود دستی اپراتور انتخاب کرد. اینباند CDN برای هر اپراتور فهرست آی‌پی تمیز خودش را دارد؛ کاربران آن اپراتور همان آدرس‌ها را در لینک می‌گیرند و بقیه فهرست معمولی را. فهرست‌ها را از صفحه آی‌پی تمیز (تیک آی‌پی‌ها ← افزودن به اینباند) یا در فرم اینباند (انتخاب از مخزن) پر کنید.
+- کادر «چسباندن نتیجه» بزرگ‌تر شد و تعداد آی‌پی‌ها را نشان می‌دهد (۲۰۰ در هر بار).
 
 **تغییرات v0.5.11**
 - فهرست تازه **مشکوک به سالم** در صفحه آی‌پی تمیز: آی‌پی‌هایی که در SixSpeed (نسخه 0.6.4 به بعد) به TLS جواب دادند ولی از تست تونل رد نشدند، برای هر اپراتور جدا از فهرست سالم (هیچ‌وقت در لینک و سابسکریپشن نمی‌آیند)، با تعداد. «تست دوباره بانک» در SixSpeed آن‌ها را از `GET /ib/{path}/list` می‌گیرد؛ با یک تست موفق به فهرست اصلی می‌روند (با همان قانون انتظار و اعتماد) و اگر در ۴ تست در ۲ روز رد شوند پاک می‌شوند. ارسال با VPN، از شبکه غیرایرانی و تست مشکوک مثل قبل رد یا نادیده گرفته می‌شود.

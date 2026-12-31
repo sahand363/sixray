@@ -585,3 +585,8 @@ h2 .hq .qm::after,h3 .hq .qm::after{font-size:.8rem}
 .ibsug{border-top:1px solid var(--line,#8883);padding:8px 0}
 .ibsug:first-of-type{border-top:0}
 .ibcfg{flex-wrap:wrap;gap:10px;margin:6px 0}
+/* 0.5.12 */
+.ibpaste{width:100%;min-height:16rem;resize:vertical;box-sizing:border-box}
+.opaddr{margin:.5rem 0}.opaddr textarea{width:100%;box-sizing:border-box;margin-top:.25rem}
+.ibpick{max-height:55vh;overflow:auto;gap:4px;margin:.6rem 0}
+details.full summary{cursor:pointer;font-weight:600;margin:.3rem 0}

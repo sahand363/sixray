@@ -474,6 +474,9 @@ func (a *App) pushNode(id string) error {
 		if nodeHasRoute(st, n) {
 			need = minRouteAgent
 		}
+		if nodeHasCDNWS(st, n) && versionLess(need, minCDNWSAgent) {
+			need = minCDNWSAgent
+		}
 		if versionLess(s.Version, need) {
 			a.nodeLog(id, "Agent v%s is older than %s: sending agent v%s first ...", s.Version, need, version)
 			if err := a.updateNodeAgentWait(id); err != nil {

@@ -173,6 +173,13 @@ type Inbound struct {
 	// Client settings put into the links and the subscription (since
 	// 0.5.3); empty = SixRay's default. See clientopts.go.
 	Client *ClientOpts `json:"client,omitempty"`
+	// since 0.5.12, CDN inbounds: UpOnly = with "upload through this
+	// server" on, the subscription has only the ⬆IR links; OpAddrs = the
+	// link addresses for clients of one operator (Client.Op), picked from
+	// the clean IP bank; a client with no operator, or an operator with no
+	// list, gets CDNAddrs.
+	UpOnly  bool                `json:"upOnly,omitempty"`
+	OpAddrs map[string][]string `json:"opAddrs,omitempty"`
 }
 
 type Client struct {
@@ -194,6 +201,9 @@ type Client struct {
 	// SixRay is never handed to it, whatever its name.
 	Owner   string `json:"owner,omitempty"`
 	Created int64  `json:"created"`
+	// Op: the client's Iranian operator (since 0.5.12), chosen by hand;
+	// its CDN links use the inbound's addresses for that operator
+	Op string `json:"op,omitempty"`
 }
 
 const ownerSubMaster = "submaster"

@@ -151,8 +151,11 @@ func hybridChecks(n *Node, ib *Inbound) [][3]string {
 // nil = keep, or addons.mozilla.org.
 func setUpIran(st *State, ib *Inbound, panelPort int, on bool, port *int, sni *string) error {
 	if !on {
-		ib.UpPort = 0
+		ib.UpPort, ib.UpOnly = 0, false
 		return nil
+	}
+	if ib.Network == "ws" {
+		return errors.New("upload through this server works only with XHTTP, not WebSocket")
 	}
 	n := st.Node(ib.Exit)
 	if n == nil {

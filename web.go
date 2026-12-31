@@ -844,6 +844,8 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		CDNAddrs string `json:"cdnAddrs"`
 		Cert     string `json:"cert"`
 		Key      string `json:"key"`
+		// since 0.5.12: "ws" = WebSocket instead of XHTTP
+		Transport string `json:"transport"`
 	}
 	if err := decode(r, &b); err != nil {
 		jsonErr(w, 400, err.Error())
@@ -933,6 +935,9 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 	case "cdn":
 		// runs on the exit node, reached through Cloudflare (cdn.go)
 		ib.Protocol, ib.Network, ib.Security, ib.Path, ib.OnNode = "vless", "xhttp", "tls", path, true
+		if b.Transport == "ws" {
+			ib.Network = "ws"
+		}
 		ib.SNI = strings.ToLower(b.SNI)
 		switch {
 		case b.Exit == "":
@@ -1059,6 +1064,11 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		UpIran *bool   `json:"upIran"`
 		UpPort *int    `json:"upPort"`
 		UpSNI  *string `json:"upSNI"`
+		// since 0.5.12: CDN transport (xhttp | ws), only ⬆IR links, and
+		// the link addresses per operator (text per operator key)
+		Transport *string            `json:"transport"`
+		UpOnly    *bool              `json:"upOnly"`
+		OpAddrs   map[string]*string `json:"opAddrs"`
 	}
 	if err := decode(r, &b); err != nil {
 		jsonErr(w, 400, err.Error())
@@ -1102,6 +1112,31 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			ib.Exit = *b.Exit
+		}
+		if ib.OnNode && !ib.Direct && b.Transport != nil {
+			switch *b.Transport {
+			case "ws":
+				if ib.UpPort > 0 && (b.UpIran == nil || *b.UpIran) {
+					return errors.New("upload through this server works only with XHTTP: turn it off first")
+				}
+				ib.Network = "ws"
+			case "xhttp":
+				ib.Network = "xhttp"
+			default:
+				return errors.New("transport: xhttp or ws")
+			}
+			if ib.Client != nil {
+				o, err := normClientOpts(ib, ib.Client)
+				if err != nil {
+					return err
+				}
+				ib.Client = o
+			}
+		}
+		if ib.OnNode && !ib.Direct && b.OpAddrs != nil {
+			if err := setOpAddrs(ib, b.OpAddrs); err != nil {
+				return err
+			}
 		}
 		if ib.OnNode && !ib.Direct && b.CDNAddrs != nil {
 			addrs, err := parseCDNAddrs(*b.CDNAddrs)
@@ -1193,6 +1228,9 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 			if err := setUpIran(st, ib, a.cfg.Port, *b.UpIran, b.UpPort, b.UpSNI); err != nil {
 				return err
 			}
+		}
+		if b.UpOnly != nil {
+			ib.UpOnly = *b.UpOnly && ib.UpPort > 0
 		}
 		if ib.OnNode && !ib.Direct && (b.Cert != "" || b.Key != "") {
 			if err := checkNodeCert(b.Cert, b.Key, ib.SNI); err != nil {
@@ -1312,6 +1350,7 @@ type clientBody struct {
 	Inbounds *[]string `json:"inbounds"`
 	Note     *string   `json:"note"`
 	Reset    bool      `json:"resetTraffic"`
+	Op       *string   `json:"op"` // since 0.5.12, "" = none
 }
 
 func (b clientBody) apply(st *State, c *Client) error {
@@ -1361,6 +1400,12 @@ func (b clientBody) apply(st *State, c *Client) error {
 	}
 	if b.Note != nil {
 		c.Note = *b.Note
+	}
+	if b.Op != nil {
+		if *b.Op != "" && !validOp(*b.Op) {
+			return errors.New("unknown operator")
+		}
+		c.Op = *b.Op
 	}
 	if b.Reset {
 		c.Up, c.Down = 0, 0

@@ -133,11 +133,16 @@ func (a *App) clientLinks(st *State, c *Client, withName ...bool) []linkItem {
 			continue
 		}
 		if ib.OnNode {
-			addrs := cdnLinkAddrs(ib)
+			addrs := cdnLinkAddrsFor(ib, c)
+			// only the ⬆IR links (since 0.5.12)
+			upOnly := !ib.Direct && ib.UpPort > 0 && ib.UpOnly
 			if ib.Direct { // upload to this server, download from the node
 				addrs = []string{a.linkHost(ib)}
 			}
 			for i, at := range addrs {
+				if upOnly {
+					break
+				}
 				r := a.remark(ib, c, st)
 				if len(addrs) > 1 {
 					r += fmt.Sprintf(" #%d", i+1)
@@ -162,7 +167,9 @@ func (a *App) clientLinks(st *State, c *Client, withName ...bool) []linkItem {
 				if len(withName) > 0 && withName[0] {
 					r += " (" + c.Name + ")"
 				}
-				out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, ib, c, cc, r, addrs[0]), Country: cc})
+				if !upOnly {
+					out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, ib, c, cc, r, addrs[0]), Country: cc})
+				}
 				// and through this server for the upload (since 0.5.6)
 				if !ib.Direct && ib.UpPort > 0 {
 					h := hybridLinkInbound(ib, addrs[0])

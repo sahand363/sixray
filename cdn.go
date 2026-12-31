@@ -77,6 +77,8 @@ type CDNInbound struct {
 	// since 0.5.6: YouTube and Google through WARP (Egress may also be
 	// "warpall": everything through WARP)
 	GoogleWarp bool `json:"googleWarp,omitempty"`
+	// since 0.5.12: "ws" = WebSocket + TLS instead of XHTTP ("" = xhttp)
+	Network string `json:"network,omitempty"`
 }
 
 type CDNUser struct {
@@ -99,6 +101,9 @@ func cdnInboundsFor(st *State, n *Node) []CDNInbound {
 			ni.Cert, ni.Key = "", ""
 		} else if ib.UpPort > 0 {
 			ni.UpPort, ni.UpSNI, ni.RealityPriv, ni.ShortID, ni.Dest = ib.UpPort, ib.UpSNI, ib.RealityPriv, ib.ShortID, ib.UpDest
+		}
+		if ib.Network == "ws" && !ib.Direct {
+			ni.Network, ni.UpPort = "ws", 0
 		}
 		ni.Countries = countriesFor(st, ib)
 		for _, c := range st.Clients {
@@ -289,6 +294,12 @@ func cdnNodeParts(list []CDNInbound, rest string, cfonOut map[string]string) (in
 			"xhttpSettings": M{"path": ib.Path, "mode": "auto"},
 			"tlsSettings": M{"serverName": ib.SNI, "minVersion": "1.2", "alpn": []string{"h2", "http/1.1"},
 				"certificates": []M{{"certificate": pemLines(ib.Cert), "key": pemLines(ib.Key)}}}}
+		if ib.Network == "ws" && ib.Security != "reality" { // since 0.5.12
+			ss = M{"network": "ws", "security": "tls",
+				"wsSettings": M{"path": ib.Path},
+				"tlsSettings": M{"serverName": ib.SNI, "minVersion": "1.2", "alpn": []string{"http/1.1"},
+					"certificates": []M{{"certificate": pemLines(ib.Cert), "key": pemLines(ib.Key)}}}}
+		}
 		if ib.Security == "reality" { // direct download inbound (direct.go)
 			ss = M{"network": "xhttp", "security": "reality",
 				"xhttpSettings": M{"path": ib.Path, "mode": "auto"},
@@ -299,7 +310,7 @@ func cdnNodeParts(list []CDNInbound, rest string, cfonOut map[string]string) (in
 			"settings":       M{"clients": users, "decryption": "none"},
 			"streamSettings": ss,
 			"sniffing":       M{"enabled": true, "destOverride": []string{"http", "tls", "quic"}, "routeOnly": true}}
-		if ib.UpPort > 0 && ib.Security != "reality" { // two doors (hybrid.go)
+		if ib.UpPort > 0 && ib.Security != "reality" && ib.Network != "ws" { // two doors (hybrid.go)
 			inbounds = append(inbounds, hybridNodeInbounds(ib, in)...)
 		} else {
 			inbounds = append(inbounds, in)
@@ -418,6 +429,28 @@ func nodeUserStats(c *NodeConf) (map[string][2]int64, error) {
 		out[f[1]] = v
 	}
 	return out, nil
+}
+
+// minCDNWSAgent is the first node agent that runs a CDN inbound over
+// WebSocket.
+const minCDNWSAgent = "0.5.12"
+
+func nodeHasCDNWS(st *State, n *Node) bool {
+	for _, ib := range st.Inbounds {
+		if ib.OnNode && !ib.Direct && ib.Network == "ws" && ib.Exit == n.ID {
+			return true
+		}
+	}
+	return false
+}
+
+// cdnLinkAddrsFor: the addresses of a client's CDN links: the list for
+// the client's operator when the inbound has one (since 0.5.12).
+func cdnLinkAddrsFor(ib *Inbound, c *Client) []string {
+	if c != nil && c.Op != "" && len(ib.OpAddrs[c.Op]) > 0 {
+		return ib.OpAddrs[c.Op]
+	}
+	return cdnLinkAddrs(ib)
 }
 
 // cdnLinkAddrs: where a CDN inbound's links point.
@@ -655,6 +688,9 @@ func (a *App) handleCDNTest(w http.ResponseWriter, r *http.Request) {
 		if ib.UpPort > 0 {
 			need = minHybridAgent
 		}
+		if ib.Network == "ws" {
+			need = minCDNWSAgent
+		}
 		ok := !versionLess(s.Version, need)
 		info := "v" + s.Version
 		if !ok {
@@ -754,6 +790,35 @@ func cdnViaCF(ib *Inbound) error {
 	}
 	if resp.Header.Get("Server") != "cloudflare" {
 		return fmt.Errorf("%s did not come through Cloudflare (orange cloud off?)", ib.SNI)
+	}
+	return nil
+}
+
+// setOpAddrs sets the link addresses of some operators (since 0.5.12):
+// text per operator key, empty text = no list for that operator.
+func setOpAddrs(ib *Inbound, in map[string]*string) error {
+	for op, txt := range in {
+		if !validOp(op) {
+			return fmt.Errorf("unknown operator %q", op)
+		}
+		if txt == nil {
+			continue
+		}
+		addrs, err := parseCDNAddrs(*txt)
+		if err != nil {
+			return fmt.Errorf("%s: %v", op, err)
+		}
+		if len(addrs) == 0 {
+			delete(ib.OpAddrs, op)
+			continue
+		}
+		if ib.OpAddrs == nil {
+			ib.OpAddrs = map[string][]string{}
+		}
+		ib.OpAddrs[op] = addrs
+	}
+	if len(ib.OpAddrs) == 0 {
+		ib.OpAddrs = nil
 	}
 	return nil
 }
