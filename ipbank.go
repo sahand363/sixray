@@ -199,6 +199,7 @@ type IBSession struct {
 	Weak    bool   `json:"weak,omitempty"`
 	Susp    bool   `json:"susp,omitempty"`
 	Suspect int    `json:"suspects,omitempty"` // new "maybe clean" IPs
+	VPN     bool   `json:"vpn,omitempty"`      // since 0.5.14
 }
 
 type IPBank struct {
@@ -460,6 +461,11 @@ type IBOutcome struct {
 	Weak    bool   `json:"weak"`
 	Susp    bool   `json:"suspicious"`
 	Suspect int    `json:"suspects"` // new "maybe clean" IPs
+	// since 0.5.14: the run had a VPN on (vpn:true): nothing was added to
+	// the healthy list, its IPs went to "maybe clean"; vpnAsSuspects =
+	// how many IPs of the run were taken as suspects (new or already there)
+	VPN           bool `json:"vpn"`
+	VPNAsSuspects int  `json:"vpnAsSuspects"`
 }
 
 // cleanResult checks one result; ok=false when it must be dropped.
@@ -754,6 +760,15 @@ func (a *App) ibAuth(w http.ResponseWriter, r *http.Request, b *IPBank) *IBContr
 	return c
 }
 
+// uploadOp: the operator of an upload (since 0.5.14): the one it names when
+// valid, else the one of the request's address ("" when not Iranian).
+func uploadOp(r *http.Request, claimed string) string {
+	if c := strings.ToLower(strings.TrimSpace(claimed)); validOp(c) {
+		return c
+	}
+	return ibSourceOp(r, "")
+}
+
 // ibSourceOp: the operator of the request's address, "" when not Iranian.
 func ibSourceOp(r *http.Request, claimed string) string {
 	op := opOf(clientIP(r))
@@ -792,13 +807,13 @@ func (a *App) handleIBUpload(w http.ResponseWriter, r *http.Request) {
 		if c == nil {
 			return errHandled
 		}
-		if u.VPN {
-			jsonErr(w, 422, "VPN is on: turn it off and run the test again")
-			return errHandled
-		}
-		op := ibSourceOp(r, u.Op)
+		// since 0.5.14 the upload may come through a VPN or from abroad:
+		// the operator is the one the upload names (SixSpeed sends the one
+		// the panel saw when the test started, or the user's pick), else
+		// the one of the request's address
+		op := uploadOp(r, u.Op)
 		if op == "" {
-			jsonErr(w, 403, "this request did not come from an Iranian network (VPN or proxy on?): results not accepted")
+			jsonErr(w, 400, "operator unknown: pick your operator in SixSpeed")
 			return errHandled
 		}
 		max := c.MaxIPs
@@ -821,7 +836,15 @@ func (a *App) handleIBUpload(w http.ResponseWriter, r *http.Request) {
 			return errHandled
 		}
 		now := time.Now().Unix()
-		o, err := b.addResults(c.ID, c.Trust == trustTrusted, op, &u, now)
+		var o IBOutcome
+		var err error
+		if u.VPN {
+			// a VPN was on during the test itself: its IPs only become
+			// "maybe clean" and its speeds rank nothing (since 0.5.14)
+			o, err = b.addVPNRun(c.ID, op, &u, now)
+		} else {
+			o, err = b.addResults(c.ID, c.Trust == trustTrusted, op, &u, now)
+		}
 		if err != nil {
 			jsonErr(w, 400, err.Error())
 			return errHandled

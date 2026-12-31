@@ -216,17 +216,23 @@ func TestIBUploadHTTP(t *testing.T) {
 		return w
 	}
 	u := IBUpload{Results: []IBResult{{IP: "104.16.53.140", Port: 2053, Mbps: 12, PingMs: 230, OK: true}}}
-	if w := send("8.8.8.8", key, u); w.Code != 403 {
+	// since 0.5.14: from abroad with no operator = 400; with one = taken
+	if w := send("8.8.8.8", key, u); w.Code != 400 || !strings.Contains(w.Body.String(), "operator unknown") {
 		t.Fatalf("from abroad: %d %s", w.Code, w.Body)
 	}
 	if w := send(mciIP, "wrong", u); w.Code != 401 {
 		t.Fatalf("bad key: %d", w.Code)
 	}
-	u.VPN = true
-	if w := send(mciIP, key, u); w.Code != 422 {
-		t.Fatalf("vpn: %d", w.Code)
+	// a VPN on during the test: accepted, IPs go to suspects only
+	u.VPN, u.Op = true, "tci"
+	w0 := send("8.8.8.8", key, u)
+	if w0.Code != 200 || !strings.Contains(w0.Body.String(), `"vpnAsSuspects":1`) || !strings.Contains(w0.Body.String(), `"op":"tci"`) {
+		t.Fatalf("vpn: %d %s", w0.Code, w0.Body)
 	}
-	u.VPN = false
+	if b0, _ := a.ib.get(); len(b0.Entries) != 0 || len(b0.Suspects) != 1 || b0.Suspects[0].Op != "tci" || b0.Suspects[0].Port != 2053 {
+		t.Fatalf("vpn run: %+v %+v", b0.Entries, b0.Suspects)
+	}
+	u.VPN, u.Op = false, ""
 	w := send(mciIP, key, u)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"op":"mci"`) {
 		t.Fatalf("upload: %d %s", w.Code, w.Body)

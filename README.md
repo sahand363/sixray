@@ -6,6 +6,10 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.14
+- **Clean IP bank uploads are accepted through a VPN or from abroad** when the token is valid. The operator is the one the upload names (`op`), else the one of the request's address; with neither, `400 operator unknown: pick your operator in SixSpeed`.
+- A run made with a VPN on (`vpn:true`) is accepted, but its IPs only go to "maybe clean" and its speeds rank nothing (`vpn:true`, `vpnAsSuspects:n` in the response).
+
 ## What's new in v0.5.13
 - **Every clean IP of a CDN inbound is used.** The main list goes to every client; operator lists are added to it. A client's operator can be "All operators" (the default: every operator list), "Only the main list", or one operator. Links from an operator list carry its short name (MCI, MTN, TCI …).
 - The CDN create form has the per-operator boxes and "Pick from the clean IP bank" too (XHTTP and WebSocket).
@@ -135,6 +139,10 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.14**
+- **آپلود مخزن آی‌پی تمیز از پشت VPN یا از خارج هم پذیرفته می‌شود** اگر توکن درست باشد. اپراتور همان است که آپلود می‌گوید (`op`)، وگرنه اپراتورِ آدرس درخواست؛ اگر هیچ‌کدام نباشد: `400 operator unknown: pick your operator in SixSpeed`.
+- تستی که با VPN روشن انجام شده (`vpn:true`) پذیرفته می‌شود، ولی آی‌پی‌هایش فقط «شاید تمیز» می‌شوند و سرعتش در رتبه‌بندی حساب نمی‌شود.
 
 **تغییرات v0.5.13**
 - **همه آی‌پی‌های تمیز اینباند CDN استفاده می‌شوند.** فهرست اصلی برای همه کاربران است و فهرست اپراتورها کنارش اضافه می‌شود. اپراتور هر کاربر می‌تواند «همه اپراتورها» (پیش‌فرض)، «فقط فهرست اصلی» یا یک اپراتور باشد. لینک‌های هر فهرست اسم کوتاه اپراتور را دارند (MCI، MTN، TCI …).

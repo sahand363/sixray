@@ -12,6 +12,7 @@ package main
 // their failures do not count.
 
 import (
+	"errors"
 	"net/http"
 	"net/netip"
 	"sort"
@@ -237,4 +238,61 @@ func (a *App) handleIBSuspectDelete(w http.ResponseWriter, r *http.Request) {
 		b.Suspects = keep
 		return nil
 	})
+}
+
+// addVPNRun: a run made with a VPN on (since 0.5.14). Its working IPs and
+// its suspects go to the "maybe clean" list (by port); nothing goes to the
+// healthy list and no test is stored, so its speeds rank nothing. IPs
+// already in the bank are left alone.
+func (b *IPBank) addVPNRun(by, op string, u *IBUpload, now int64) (IBOutcome, error) {
+	out := IBOutcome{Op: op, VPN: true}
+	byPort := map[int][]string{}
+	add := func(ip string, port int) {
+		if port == 0 {
+			port = u.Port
+		}
+		if port < 1 || port > 65535 {
+			port = 443
+		}
+		byPort[port] = append(byPort[port], ip)
+	}
+	rs := u.Results
+	if u.Ref != nil {
+		rs = append(append([]IBResult{}, rs...), *u.Ref)
+	}
+	for _, r := range rs {
+		if r.OK {
+			add(r.IP, r.Port)
+		}
+	}
+	for _, ip := range u.Suspects {
+		add(ip, 0)
+	}
+	if len(byPort) == 0 {
+		return out, errors.New("no valid results")
+	}
+	s := &IBSession{ID: randHex(6), At: now, By: by, Op: op, Scanned: u.Scanned, Passed: u.Passed, VPN: true}
+	ports := make([]int, 0, len(byPort))
+	for p := range byPort {
+		ports = append(ports, p)
+	}
+	sort.Ints(ports)
+	taken := 0
+	for _, p := range ports {
+		seen := map[string]bool{}
+		for _, raw := range byPort[p] {
+			ip, ok := cleanIPv4(raw)
+			if ok && !seen[ip] && b.entry(ibKey(op, ip, p)) == nil {
+				seen[ip] = true
+				taken++
+			}
+		}
+		s.Suspect += b.addSuspects(by, op, p, byPort[p], s)
+	}
+	b.Sessions = append(b.Sessions, s)
+	if len(b.Sessions) > ibMaxSessions {
+		b.Sessions = b.Sessions[len(b.Sessions)-ibMaxSessions:]
+	}
+	out.OK, out.Session, out.Suspect, out.VPNAsSuspects = true, s.ID, s.Suspect, taken
+	return out, nil
 }
