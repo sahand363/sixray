@@ -846,6 +846,9 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 		Key      string `json:"key"`
 		// since 0.5.12: "ws" = WebSocket instead of XHTTP
 		Transport string `json:"transport"`
+		// since 0.5.13: addresses per operator, country links for all
+		OpAddrs    map[string]*string `json:"opAddrs"`
+		CountryAll bool               `json:"countryAll"`
 	}
 	if err := decode(r, &b); err != nil {
 		jsonErr(w, 400, err.Error())
@@ -950,6 +953,10 @@ func (a *App) handleInboundAdd(w http.ResponseWriter, r *http.Request) {
 			} else if err = checkNodeCert(b.Cert, b.Key, ib.SNI); err == nil {
 				ib.NodeCert, ib.NodeKey = normPEM(b.Cert), normPEM(b.Key)
 				ib.CDNAddrs, err = parseCDNAddrs(b.CDNAddrs)
+				if err == nil {
+					err = setOpAddrs(ib, b.OpAddrs)
+				}
+				ib.CountryAll = b.CountryAll
 			}
 		}
 	}
@@ -1069,6 +1076,8 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		Transport *string            `json:"transport"`
 		UpOnly    *bool              `json:"upOnly"`
 		OpAddrs   map[string]*string `json:"opAddrs"`
+		// since 0.5.13
+		CountryAll *bool `json:"countryAll"`
 	}
 	if err := decode(r, &b); err != nil {
 		jsonErr(w, 400, err.Error())
@@ -1231,6 +1240,9 @@ func (a *App) handleInboundEdit(w http.ResponseWriter, r *http.Request) {
 		}
 		if b.UpOnly != nil {
 			ib.UpOnly = *b.UpOnly && ib.UpPort > 0
+		}
+		if b.CountryAll != nil {
+			ib.CountryAll = *b.CountryAll && ib.OnNode && !ib.Direct
 		}
 		if ib.OnNode && !ib.Direct && (b.Cert != "" || b.Key != "") {
 			if err := checkNodeCert(b.Cert, b.Key, ib.SNI); err != nil {
@@ -1402,7 +1414,7 @@ func (b clientBody) apply(st *State, c *Client) error {
 		c.Note = *b.Note
 	}
 	if b.Op != nil {
-		if *b.Op != "" && !validOp(*b.Op) {
+		if *b.Op != "" && *b.Op != opMain && !validOp(*b.Op) {
 			return errors.New("unknown operator")
 		}
 		c.Op = *b.Op

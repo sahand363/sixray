@@ -180,6 +180,9 @@ type Inbound struct {
 	// list, gets CDNAddrs.
 	UpOnly  bool                `json:"upOnly,omitempty"`
 	OpAddrs map[string][]string `json:"opAddrs,omitempty"`
+	// since 0.5.13: Psiphon country links through every address, not
+	// only the first
+	CountryAll bool `json:"countryAll,omitempty"`
 }
 
 type Client struct {
@@ -201,8 +204,9 @@ type Client struct {
 	// SixRay is never handed to it, whatever its name.
 	Owner   string `json:"owner,omitempty"`
 	Created int64  `json:"created"`
-	// Op: the client's Iranian operator (since 0.5.12), chosen by hand;
-	// its CDN links use the inbound's addresses for that operator
+	// Op: the client's Iranian operator (since 0.5.12), chosen by hand.
+	// Its CDN links use the inbound's main list plus that operator's list;
+	// "" = all operators' lists (default), "main" = the main list only.
 	Op string `json:"op,omitempty"`
 }
 

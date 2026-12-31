@@ -444,14 +444,53 @@ func nodeHasCDNWS(st *State, n *Node) bool {
 	return false
 }
 
-// cdnLinkAddrsFor: the addresses of a client's CDN links: the list for
-// the client's operator when the inbound has one (since 0.5.12).
-func cdnLinkAddrsFor(ib *Inbound, c *Client) []string {
-	if c != nil && c.Op != "" && len(ib.OpAddrs[c.Op]) > 0 {
-		return ib.OpAddrs[c.Op]
+// cdnAddr is one address of a client's CDN links; Op names the operator
+// list it came from ("" = the inbound's main list).
+type cdnAddr struct{ At, Op string }
+
+// opAll / opMain: the client's operator choice besides an operator key
+// (since 0.5.13): "" = all operators (the default), "main" = only the
+// inbound's main list.
+const opMain = "main"
+
+// cdnLinkAddrsFor: the addresses of a client's CDN links (since 0.5.13
+// every address is used): the main list for everyone, then the list of
+// the client's operator, or of every operator for "all operators". An
+// address is used once. Nothing at all = the domain itself.
+func cdnLinkAddrsFor(ib *Inbound, c *Client) []cdnAddr {
+	out, seen := []cdnAddr{}, map[string]bool{}
+	add := func(op string, list []string) {
+		for _, a := range list {
+			if !seen[a] {
+				seen[a] = true
+				out = append(out, cdnAddr{a, op})
+			}
+		}
 	}
-	return cdnLinkAddrs(ib)
+	add("", ib.CDNAddrs)
+	op := ""
+	if c != nil {
+		op = c.Op
+	}
+	switch op {
+	case opMain:
+	case "":
+		for _, o := range ibOps {
+			add(o.Key, ib.OpAddrs[o.Key])
+		}
+	default:
+		add(op, ib.OpAddrs[op])
+	}
+	if len(out) == 0 {
+		out = append(out, cdnAddr{ib.SNI, ""})
+	}
+	return out
 }
+
+// opShort: the operator's short name in link names.
+var opShort = map[string]string{"mci": "MCI", "irancell": "MTN", "tci": "TCI", "rightel": "RTL", "shatel": "Shatel",
+	"asiatech": "Asiatech", "respina": "Respina", "mobinnet": "Mobinnet", "afranet": "Afranet", "parsonline": "ParsOnline",
+	"hiweb": "HiWeb", "other": "IR"}
 
 // cdnLinkAddrs: where a CDN inbound's links point.
 func cdnLinkAddrs(ib *Inbound) []string {

@@ -133,51 +133,75 @@ func (a *App) clientLinks(st *State, c *Client, withName ...bool) []linkItem {
 			continue
 		}
 		if ib.OnNode {
-			addrs := cdnLinkAddrsFor(ib, c)
-			// only the ⬆IR links (since 0.5.12)
-			upOnly := !ib.Direct && ib.UpPort > 0 && ib.UpOnly
+			var addrs []cdnAddr
 			if ib.Direct { // upload to this server, download from the node
-				addrs = []string{a.linkHost(ib)}
+				addrs = []cdnAddr{{a.linkHost(ib), ""}}
+			} else {
+				addrs = cdnLinkAddrsFor(ib, c)
 			}
-			for i, at := range addrs {
+			// only the ⬆IR links (since 0.5.12)
+			hy := !ib.Direct && ib.UpPort > 0
+			upOnly := hy && ib.UpOnly
+			// names: "<inbound>-<client> TCI #2"; numbers count within
+			// each list (since 0.5.13)
+			per := map[string]int{}
+			for _, x := range addrs {
+				per[x.Op]++
+			}
+			idx := map[string]int{}
+			names := make([]string, len(addrs))
+			for i, x := range addrs {
+				idx[x.Op]++
+				n := ""
+				if x.Op != "" {
+					n = " " + orDefault(opShort[x.Op], x.Op)
+				}
+				if per[x.Op] > 1 {
+					n += fmt.Sprintf(" #%d", idx[x.Op])
+				}
+				names[i] = n
+			}
+			for i, x := range addrs {
 				if upOnly {
 					break
 				}
-				r := a.remark(ib, c, st)
-				if len(addrs) > 1 {
-					r += fmt.Sprintf(" #%d", i+1)
-				}
-				out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, ib, c, "", r, at)})
+				r := a.remark(ib, c, st) + names[i]
+				out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, ib, c, "", r, x.At)})
 			}
 			// upload through this server, download through Cloudflare
 			// (since 0.5.5, hybrid.go): one more link per address
-			if !ib.Direct && ib.UpPort > 0 {
-				for i, at := range addrs {
-					h := hybridLinkInbound(ib, at)
-					r := a.remark(ib, c, st) + " ⬆IR"
-					if len(addrs) > 1 {
-						r += fmt.Sprintf(" #%d", i+1)
-					}
+			if hy {
+				for i, x := range addrs {
+					h := hybridLinkInbound(ib, x.At)
+					r := a.remark(ib, c, st) + " ⬆IR" + names[i]
 					out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, h, c, "", r, a.linkHost(h))})
 				}
 			}
-			// country links through the first address (since 0.5.2)
+			// country links (since 0.5.2): through the first address, or
+			// through every address when the inbound asks (since 0.5.13)
+			cAddrs := addrs[:1]
+			if ib.CountryAll && !ib.Direct {
+				cAddrs = addrs
+			}
 			for _, cc := range countriesFor(st, ib) {
-				r := countryRemark(ib, cc)
-				if len(withName) > 0 && withName[0] {
-					r += " (" + c.Name + ")"
-				}
-				if !upOnly {
-					out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, ib, c, cc, r, addrs[0]), Country: cc})
-				}
-				// and through this server for the upload (since 0.5.6)
-				if !ib.Direct && ib.UpPort > 0 {
-					h := hybridLinkInbound(ib, addrs[0])
-					r := countryRemark(ib, cc) + " ⬆IR"
-					if len(withName) > 0 && withName[0] {
-						r += " (" + c.Name + ")"
+				for i, x := range cAddrs {
+					sfx := ""
+					if len(cAddrs) > 1 {
+						sfx = names[i]
 					}
-					out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, h, c, cc, r, a.linkHost(h)), Country: cc})
+					if len(withName) > 0 && withName[0] {
+						sfx += " (" + c.Name + ")"
+					}
+					if !upOnly {
+						r := countryRemark(ib, cc) + sfx
+						out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, ib, c, cc, r, x.At), Country: cc})
+					}
+					// and through this server for the upload (since 0.5.6)
+					if hy {
+						h := hybridLinkInbound(ib, x.At)
+						r := countryRemark(ib, cc) + " ⬆IR" + sfx
+						out = append(out, linkItem{Inbound: ib.ID, Remark: r, Link: a.clientLinkAt(st, h, c, cc, r, a.linkHost(h)), Country: cc})
+					}
 				}
 			}
 			continue

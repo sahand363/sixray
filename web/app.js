@@ -717,8 +717,9 @@ Object.assign(T.en, {
   cdnNeedNode: 'A CDN inbound runs on a node: choose the exit node.', cdnPill: 'CDN · on node', cdnEdit: 'CDN settings', cdnNewCert: 'New certificate (empty = keep)', save: 'Save',
   cdnTr: 'Transport', cdnTrHint: 'XHTTP is the faster and newer one and the only one that can send the upload through this server. WebSocket works with older client apps. The node\'s agent updates itself to 0.5.12 for WebSocket.',
   upOnly: 'Only these links in the subscription (hide the usual CDN links)', upWsNo: 'Upload through this server works only with XHTTP.',
-  opAddrsT: 'Addresses per operator', opAddrsHint: 'Clients with an operator (set in the client) get the addresses of their operator; the others, and operators with an empty box, get the list above. One IP per line, at most 20.', opAddrsShow: 'Operators',
-  cOp: 'Operator (for CDN addresses)', cOpNone: 'none (the inbound\'s usual addresses)',
+  opAddrsT: 'Addresses per operator', opAddrsHint: 'Every address is used. Everyone gets the list above; on top of it a client gets the list of its operator (set in the client), or of every operator when it is set to "All operators" (the default). Links from an operator list carry its short name (MCI, MTN, TCI …). One IP per line, at most 20 per box.', opAddrsShow: 'Operators',
+  cOp: 'Operator (for CDN addresses)', cOpAll: 'All operators (default)', cOpMain: 'Only the inbound\'s main list',
+  cAll: 'Country links through every address (not only the first; the subscription gets longer)',
 });
 Object.assign(T.fa, {
   cdnDomain: 'دامنه (رکورد Cloudflare به نود)', cdnCert: 'گواهی (PEM)', cdnKey: 'کلید خصوصی (PEM)',
@@ -732,8 +733,9 @@ Object.assign(T.fa, {
   cdnNeedNode: 'اینباند CDN روی نود اجرا می‌شود: نود خروجی را انتخاب کنید.', cdnPill: 'CDN · روی نود', cdnEdit: 'تنظیمات CDN', cdnNewCert: 'گواهی جدید (خالی = همان قبلی)', save: 'ذخیره',
   cdnTr: 'نوع اتصال', cdnTrHint: 'XHTTP سریع‌تر و جدیدتر است و فقط با آن می‌شود آپلود را از همین سرور فرستاد. WebSocket با برنامه‌های قدیمی‌تر هم کار می‌کند. ایجنت نود برای WebSocket خودش به 0.5.12 به‌روز می‌شود.',
   upOnly: 'فقط همین لینک‌ها در سابسکریپشن باشند (لینک‌های معمولی CDN نمایش داده نشوند)', upWsNo: 'آپلود از همین سرور فقط با XHTTP کار می‌کند.',
-  opAddrsT: 'آدرس‌ها برای هر اپراتور', opAddrsHint: 'کاربری که اپراتورش (در تنظیمات کاربر) انتخاب شده، آدرس‌های اپراتور خودش را می‌گیرد؛ بقیه، و اپراتوری که خانه‌اش خالی است، همان فهرست بالا را. هر خط یک آی‌پی، حداکثر ۲۰.', opAddrsShow: 'اپراتورها',
-  cOp: 'اپراتور (برای آدرس‌های CDN)', cOpNone: 'هیچ (آدرس‌های معمولی اینباند)',
+  opAddrsT: 'آدرس‌ها برای هر اپراتور', opAddrsHint: 'همه آدرس‌ها استفاده می‌شوند. فهرست بالا برای همه است؛ کنارش هر کاربر فهرست اپراتور خودش (در تنظیمات کاربر) را می‌گیرد، یا با «همه اپراتورها» (پیش‌فرض) فهرست همه اپراتورها را. لینک‌های هر فهرست اسم کوتاه اپراتور را دارند (MCI، MTN، TCI …). هر خط یک آی‌پی، حداکثر ۲۰ در هر خانه.', opAddrsShow: 'اپراتورها',
+  cOp: 'اپراتور (برای آدرس‌های CDN)', cOpAll: 'همه اپراتورها (پیش‌فرض)', cOpMain: 'فقط فهرست اصلی اینباند',
+  cAll: 'لینک کشورها با همه آدرس‌ها ساخته شود (نه فقط اولی؛ سابسکریپشن بلندتر می‌شود)',
 });
 function exitOptions(sel) {
   return `<option value="">${t('direct')}</option>` + S.nodes.map(n => `<option value="${n.id}" ${n.id === sel ? 'selected' : ''}>${esc(n.name)}${n.state === 'ready' ? '' : ' (' + esc(n.state) + ')'}</option>`).join('');
@@ -802,6 +804,7 @@ function editInbound(ib) {
     <p class="muted full">${t('cdnTrHint')}</p>
     <label class="full"><span>${t('cdnAddrs')}</span><textarea class="ports" name="addrs" rows="4">${esc((ib.cdnAddrs || []).join('\n'))}</textarea></label>
     ${opAddrsForm(ib)}
+    <label class="switch full"><input type="checkbox" name="countryAll" ${ib.countryAll ? 'checked' : ''}><span>${t('cAll')}</span></label>
     <p class="muted full">${t('cdnNewCert')}</p>
     <label class="full"><span>${t('cdnCert')}</span><textarea class="ports" name="cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
     <label class="full"><span>${t('cdnKey')}</span><textarea class="ports" name="key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
@@ -836,7 +839,7 @@ function editInbound(ib) {
     if (cdn) {
       const opAddrs = {}; Object.keys(OPFA).forEach(k => { opAddrs[k] = f.get('op_' + k) || ''; });
       Object.assign(body, { sni: f.get('sni'), cdnAddrs: f.get('addrs'), cert: f.get('cert'), key: f.get('key'), upIran: !!f.get('upIran'), upPort: +f.get('upPort') || 0, upSNI: f.get('upSNI') || '',
-        transport: f.get('transport'), upOnly: !!f.get('upOnly'), opAddrs });
+        transport: f.get('transport'), upOnly: !!f.get('upOnly'), opAddrs, countryAll: !!f.get('countryAll') });
     }
     if (ib.security !== 'none') body.client = { fp: f.get('co_fp') || '', alpn: f.get('co_alpn') || '', mode: f.get('co_mode') || '', xmux: (f.get('co_xmux') || '').trim(), linkPort: +f.get('co_port') || 0 };
     try { const r = await api('inbounds/' + ib.id, { method: 'PUT', body }); closeModal(); toast(r.warning || 'OK', r.warning ? 8000 : 2200); load(); }
@@ -867,6 +870,8 @@ $('#addInboundBtn').onclick = () => {
     <label class="cdn hidden"><span>${t('cdnDomain')}</span><input name="domain" placeholder="cdn.example.com" dir="ltr"></label>
     <p class="cdn hidden full muted">${t('cdnTrHint')}</p>
     <label class="cdn hidden full"><span>${t('cdnAddrs')}</span><textarea class="ports" name="addrs" rows="3" placeholder="104.16.0.1"></textarea></label>
+    <div class="cdn hidden full">${opAddrsForm({})}</div>
+    <label class="cdn hidden switch full"><input type="checkbox" name="countryAll"><span>${t('cAll')}</span></label>
     <label class="cdn hidden full"><span>${t('cdnCert')}</span><textarea class="ports" name="cert" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
     <label class="cdn hidden full"><span>${t('cdnKey')}</span><textarea class="ports" name="key" rows="3" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
     <label><span>${t('exit')}</span><select name="exit">${exitOptions(S.nodes.find(n => n.state === 'ready')?.id || '')}</select></label>
@@ -891,13 +896,16 @@ $('#addInboundBtn').onclick = () => {
   exitSel.onchange = updEg; updEg();
   sel.onchange = upd; upd();
   m.querySelector('#ifx').onclick = closeModal;
+  const newIb = { get port() { return +portIn.value || 0; } };
+  m.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => pickFromBank(newIb, b.dataset.pick, m.querySelector('[name=op_' + b.dataset.pick + ']')));
   m.querySelector('#if').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     try {
       const cdn = f.get('preset') === 'cdn';
       if (cdn && !f.get('exit')) throw new Error(t('cdnNeedNode'));
       if (f.get('preset') === 'direct' && !f.get('exit')) throw new Error(t('ddNeedNode'));
-      const r = await api('inbounds', { method: 'POST', body: { preset: f.get('preset'), remark: f.get('remark'), port: +f.get('port') || 0, sni: cdn ? f.get('domain') : f.get('sni'), path: f.get('path'), exit: f.get('exit'), egress: f.get('egress') || 'warp', googleWarp: !!f.get('googleWarp') && f.get('egress') !== 'warpall', addAll: !!f.get('addAll'), cdnAddrs: cdn ? f.get('addrs') : '', cert: cdn ? f.get('cert') : '', key: cdn ? f.get('key') : '', transport: cdn ? f.get('transport') : '' } });
+      const r = await api('inbounds', { method: 'POST', body: { preset: f.get('preset'), remark: f.get('remark'), port: +f.get('port') || 0, sni: cdn ? f.get('domain') : f.get('sni'), path: f.get('path'), exit: f.get('exit'), egress: f.get('egress') || 'warp', googleWarp: !!f.get('googleWarp') && f.get('egress') !== 'warpall', addAll: !!f.get('addAll'), cdnAddrs: cdn ? f.get('addrs') : '', cert: cdn ? f.get('cert') : '', key: cdn ? f.get('key') : '', transport: cdn ? f.get('transport') : '', countryAll: cdn && !!f.get('countryAll'),
+        opAddrs: cdn ? Object.fromEntries(Object.keys(OPFA).map(k => [k, f.get('op_' + k) || ''])) : null } });
       closeModal(); if (r.warning) toast(r.warning, 6000); load();
     } catch (er) { m.querySelector('#ifErr').textContent = er.message; }
   };
@@ -948,7 +956,7 @@ function clientRow(c) {
   const used = c.up + c.down, pct = c.limitBytes ? Math.min(100, used / c.limitBytes * 100) : 0;
   const st = cfState(c);
   const stp = !c.enabled ? `<span class="pill gray">${t('off')}</span>` : c.reason ? `<span class="pill bad">${t(c.reason)}</span>` : st === 'soon' ? `<span class="pill warn">${t('cfSoon')}</span>` : `<span class="pill ok">${t('active')}</span>`;
-  return `<div class="client" data-id="${c.id}"><div><div class="name">${esc(c.name)} ${stp}</div><div class="muted small">${c.inbounds.length} ${t('inbounds')}${c.op ? ' · ' + esc(opName(c.op)) : ''}</div></div>
+  return `<div class="client" data-id="${c.id}"><div><div class="name">${esc(c.name)} ${stp}</div><div class="muted small">${c.inbounds.length} ${t('inbounds')}${c.op ? ' · ' + esc(c.op === 'main' ? t('cOpMain') : opName(c.op)) : ''}</div></div>
     <div><div class="muted small">${t('used')}: ${fmtB(used)} / ${c.limitBytes ? fmtB(c.limitBytes) : t('unlimited')}</div>${c.limitBytes ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
     <div class="muted small">${t('expires')}: ${date(c.expiry)}</div>
     <div class="actions"><button class="btn small primary" data-a="links">${t('links')}</button><button class="btn small" data-a="edit">${t('edit')}</button>
@@ -1025,7 +1033,7 @@ function clientForm(c) {
     <label class="full"><span>${t('name')}</span><input name="name" required pattern="[A-Za-z0-9._@\\-]{1,32}" dir="ltr" value="${esc(c ? c.name : '')}" ${c && c.owner === 'submaster' ? 'readonly' : ''}>${c && c.owner === 'submaster' ? `<small class="muted">${t('cfSMName')}</small>` : ''}</label>
     <label><span>${t('days')}</span><input name="days" type="number" min="0" value="${edit ? daysLeft : 30}"></label>
     <label><span>${t('limitGb')}</span><input name="gb" type="number" min="0" step="0.1" value="${edit ? +(c.limitBytes / 1073741824).toFixed(2) : 0}"></label>
-    <label class="full"><span>${t('cOp')}</span><select name="op"><option value="">${t('cOpNone')}</option>${Object.keys(OPFA).map(k => `<option value="${k}"${c && c.op === k ? ' selected' : ''}>${esc(opName(k))}</option>`).join('')}</select></label>
+    <label class="full"><span>${t('cOp')}</span><select name="op"><option value="">${t('cOpAll')}</option><option value="main"${c && c.op === 'main' ? ' selected' : ''}>${t('cOpMain')}</option>${Object.keys(OPFA).map(k => `<option value="${k}"${c && c.op === k ? ' selected' : ''}>${esc(opName(k))}</option>`).join('')}</select></label>
     <div class="checks">${S.inbounds.map(ib => `<label class="switch"><input type="checkbox" name="ib" value="${ib.id}" ${(!edit || c.inbounds.includes(ib.id)) ? 'checked' : ''}><span>${esc(ib.remark)} <span class="muted">:${ib.port}</span></span></label>`).join('')}</div>
     <p class="err full" id="cfErr"></p>
     <div class="actions full"><button type="button" class="btn" id="cfx">${t('cancel')}</button><button class="btn primary">${edit ? t('save') : t('create')}</button></div></form>`);

@@ -6,6 +6,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/sahand363/sixray/main/instal
 
 Run it as root on the **Iran (main) server**. It asks nothing, installs the panel and **SixRay's own Xray core**, prints the panel address and login, and opens the SSH menu (`sixray` any time later).
 
+## What's new in v0.5.13
+- **Every clean IP of a CDN inbound is used.** The main list goes to every client; operator lists are added to it. A client's operator can be "All operators" (the default: every operator list), "Only the main list", or one operator. Links from an operator list carry its short name (MCI, MTN, TCI …).
+- The CDN create form has the per-operator boxes and "Pick from the clean IP bank" too (XHTTP and WebSocket).
+- New option: Psiphon country links through every address, not only the first (off by default).
+
 ## What's new in v0.5.12
 - CDN inbounds can use **WebSocket + TLS** as well as XHTTP (choose it when you make or edit the inbound). The node's agent updates itself to 0.5.12. Upload through this server stays XHTTP only.
 - New option for a CDN inbound with "upload through this server" on: **only the ⬆IR links** in the subscription (the usual CDN links are hidden).
@@ -130,6 +135,11 @@ On the node, Xray's built-in WireGuard outbound reaches WARP over IPv6 and DNS u
 SixRay روی سرور ایران Xray مستقل خودش را اجرا می‌کند (`/usr/local/share/sixray/xray`، کانفیگ `/etc/sixray/xray/config.json`، سرویس `sixray-xray.service`) و به `xray.service` یا هر Xray دیگری (XRay One، Muse99، x-ui و…) دست نمی‌زند، پس کنار آن‌ها کار می‌کند. هسته را خودش از ریلیزهای XTLS با بررسی SHA256 دانلود می‌کند؛ اگر GitHub در دسترس نبود: `sixray install-xray --url <آدرس یا مسیر zip>`.
 ارتباط ایران با نود فقط روی IPv6 است (VLESS Reality و در صورت نیاز XHTTP). نصب نود یا با SSH انجام می‌شود (سرور ایران خودش `sixray` و `xray` را آپلود می‌کند و نود به GitHub نیاز ندارد) یا با یک دستور یک‌خطی که فایل‌ها را روی IPv6 از خود پنل ایران دانلود می‌کند.
 **حالت تست فقط-IPv6:** برای تست روی سروری که IPv4 هم دارد، این حالت را هنگام افزودن نود، در کارت نود یا با `sixray node ipv4-block on|off` روشن کنید. اتصال‌های جدید IPv4 خروجی روی نود بسته می‌شوند (SSH فعلی شما روی IPv4 قطع نمی‌شود)، بعد از ریبوت می‌ماند و کامل خاموش می‌شود.
+
+**تغییرات v0.5.13**
+- **همه آی‌پی‌های تمیز اینباند CDN استفاده می‌شوند.** فهرست اصلی برای همه کاربران است و فهرست اپراتورها کنارش اضافه می‌شود. اپراتور هر کاربر می‌تواند «همه اپراتورها» (پیش‌فرض)، «فقط فهرست اصلی» یا یک اپراتور باشد. لینک‌های هر فهرست اسم کوتاه اپراتور را دارند (MCI، MTN، TCI …).
+- فرم ساخت اینباند CDN هم خانه‌های اپراتور و «انتخاب از مخزن آی‌پی تمیز» را دارد (XHTTP و WebSocket).
+- گزینه تازه: لینک کشورهای Psiphon با همه آدرس‌ها، نه فقط اولی (پیش‌فرض خاموش).
 
 **تغییرات v0.5.12**
 - اینباند CDN حالا علاوه بر XHTTP می‌تواند **WebSocket + TLS** باشد (موقع ساخت یا ویرایش انتخاب کنید). ایجنت نود خودش به 0.5.12 به‌روز می‌شود. آپلود از همین سرور فقط با XHTTP است.

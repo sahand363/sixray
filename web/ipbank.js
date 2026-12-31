@@ -19,7 +19,7 @@ Object.assign(T.en, {
   ibFragNote: 'Fragment cannot go in a link: set it in the client app', ibAnyHost: 'any domain', ibApplyQ: 'This replaces the inbound\'s client settings (the link port stays). Continue?',
   ibSus: 'Maybe clean', ibSusHint: 'IPs that answered SixSpeed\'s TLS check but did not pass the tunnel test (or were not speed-tested). They are never used in links. SixSpeed\'s "Retest bank" tries them again: one working test moves an IP to the list above, failing in 4 runs on 2 different days deletes it.',
   ibSusNone: 'No maybe-clean IPs yet (they come from SixSpeed 0.6.4 or newer).', ibSeen: 'Seen', ibFailsN: 'Failed', ibDelOp: 'Delete this list', ibMore: 'more',
-  ibToIb: 'Add to inbound', ibToIbHint: 'The selected IPs become the link addresses of this operator\'s clients in a CDN inbound (choose the operator in each client). At most 20 per operator.',
+  ibToIb: 'Add to inbound', ibToIbHint: 'The selected IPs go into this operator\'s list of a CDN inbound. Clients set to this operator or to "All operators" (the default) get a link for each. At most 20 per operator.',
   ibAppend: 'Add to the list there', ibReplace: 'Replace the list there', ibNoCDN: 'No CDN inbound yet.', ibAddedTo: 'Added. Clients of this operator update their subscription.',
   ibPick: 'Pick from the clean IP bank', ibAllPortsToo: 'Show other ports too', ibNoneFor: 'No working IP for this operator in the bank.', ibAdd: 'Add', ibLines: 'IPs', ibChooseOp: 'Choose an operator above first (not "All")'
 });
@@ -41,7 +41,7 @@ Object.assign(T.fa, {
   ibFragNote: 'Fragment در لینک جا نمی‌شود: در برنامه کاربر تنظیمش کنید', ibAnyHost: 'هر دامنه', ibApplyQ: 'تنظیمات کلاینت این اینباند عوض می‌شود (پورت لینک همان می‌ماند). ادامه؟',
   ibSus: 'مشکوک به سالم', ibSusHint: 'آی‌پی‌هایی که به بررسی TLS برنامه SixSpeed جواب دادند ولی از تست تونل رد نشدند (یا تست سرعت نشدند). هیچ‌وقت در لینک‌ها نمی‌آیند. «تست دوباره بانک» در SixSpeed دوباره امتحانشان می‌کند: با یک تست موفق به فهرست بالا می‌روند و اگر در ۴ تست در ۲ روز مختلف رد شوند پاک می‌شوند.',
   ibSusNone: 'هنوز آی‌پی مشکوک به سالم نیست (از SixSpeed نسخه 0.6.4 به بعد می‌آید).', ibSeen: 'دیده شده', ibFailsN: 'رد شده', ibDelOp: 'پاک کردن این فهرست', ibMore: 'تای دیگر',
-  ibToIb: 'افزودن به اینباند', ibToIbHint: 'آی‌پی‌های انتخاب‌شده آدرس لینک کاربرانِ این اپراتور در یک اینباند CDN می‌شوند (اپراتور را در هر کاربر انتخاب کنید). حداکثر ۲۰ برای هر اپراتور.',
+  ibToIb: 'افزودن به اینباند', ibToIbHint: 'آی‌پی‌های انتخاب‌شده به فهرست این اپراتور در یک اینباند CDN می‌روند. کاربرانی که اپراتورشان همین است یا «همه اپراتورها» (پیش‌فرض)، برای هر کدام یک لینک می‌گیرند. حداکثر ۲۰ برای هر اپراتور.',
   ibAppend: 'به فهرست آنجا اضافه شود', ibReplace: 'جای فهرست آنجا بنشیند', ibNoCDN: 'هنوز اینباند CDN ندارید.', ibAddedTo: 'اضافه شد. کاربران این اپراتور سابسکریپشن را به‌روز کنند.',
   ibPick: 'انتخاب از مخزن آی‌پی تمیز', ibAllPortsToo: 'پورت‌های دیگر هم نشان داده شود', ibNoneFor: 'برای این اپراتور آی‌پی سالمی در مخزن نیست.', ibAdd: 'افزودن', ibLines: 'آی‌پی', ibChooseOp: 'اول بالای جدول یک اپراتور انتخاب کنید (نه «همه»)'
 });
@@ -268,7 +268,7 @@ async function pickFromBank(ib, op, ta) {
   const port = ibLinkPort(ib);
   const good = IB.entries.filter(e => e.op === op && e.status === 'ok');
   const draw = allPorts => {
-    const list = good.filter(e => allPorts || e.port === port).slice(0, 60);
+    const list = good.filter(e => allPorts || !port || e.port === port).slice(0, 60);
     return list.length ? list.map(e => `<label class="pitem"><input type="checkbox" value="${esc(e.ip)}"> <span class="mono">${esc(e.ip)}:${e.port}</span> <span class="muted small">${e.mbps ? e.mbps.toFixed(1) + ' Mbps' : ''}${e.pingMs ? ' · ' + Math.round(e.pingMs) + ' ms' : ''} · ${e.score.toFixed(0)}</span></label>`).join('') : `<p class="muted">${t('ibNoneFor')}</p>`;
   };
   const box = document.createElement('div');
